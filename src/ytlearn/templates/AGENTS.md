@@ -31,7 +31,9 @@ Examples: `[0:05]`, `[12:40]`, `[1:02:03]`.
 ## `videos/<id>/transcript.md` (CLI-owned)
 
 Front matter fields, in order: `id`, `title`, `channel`, `url`, `published`
-(YYYY-MM-DD or empty), `duration` (timestamp format), `source`
+(YYYY-MM-DD or empty), `duration` (timestamp format, the full video),
+optional `until` (timestamp; present only when the transcript was cut there
+with `ytt fetch --until`, so nothing after it is covered), `source`
 (`captions-manual` | `captions-auto` | `whisper:whisper-large-v3-turbo` |
 `parakeet:parakeet-tdt-0.6b-v2`), `fetched` (YYYY-MM-DD).
 

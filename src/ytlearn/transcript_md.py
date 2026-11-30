@@ -78,7 +78,7 @@ def group_by_chapter(
     return tuple(sorted(groups.items(), key=lambda item: item[0].start))
 
 
-def _front_matter(meta: VideoMeta, source: str, fetched: str) -> str:
+def _front_matter(meta: VideoMeta, source: str, fetched: str, until: float | None) -> str:
     fields = {
         "id": meta.id,
         "title": meta.title,
@@ -86,6 +86,7 @@ def _front_matter(meta: VideoMeta, source: str, fetched: str) -> str:
         "url": meta.url,
         "published": meta.published,
         "duration": format_ts(meta.duration),
+        **({} if until is None else {"until": format_ts(until)}),
         "source": source,
         "fetched": fetched,
     }
@@ -105,8 +106,8 @@ def _group_text(chapter: Chapter, segments: tuple[Segment, ...]) -> str:
     return f"## [{format_ts(chapter.start)}] {chapter.title}\n{lines}"
 
 
-def render_transcript(meta: VideoMeta, transcript: Transcript, fetched: str) -> str:
-    """Return the full ``transcript.md`` text for a video."""
+def render_transcript(meta: VideoMeta, transcript: Transcript, fetched: str, until: float | None = None) -> str:
+    """Return the full ``transcript.md`` text; ``until`` marks a transcript cut at that time."""
     lines = merge_segments(transcript.segments)
     groups = group_by_chapter(lines, meta.chapters)
     sections = (
@@ -114,4 +115,4 @@ def render_transcript(meta: VideoMeta, transcript: Transcript, fetched: str) -> 
         f"## Chapters\n{_chapter_list(meta.chapters)}",
         *(_group_text(chapter, segs) for chapter, segs in groups),
     )
-    return _front_matter(meta, transcript.source, fetched) + "\n\n".join(sections) + "\n"
+    return _front_matter(meta, transcript.source, fetched, until) + "\n\n".join(sections) + "\n"

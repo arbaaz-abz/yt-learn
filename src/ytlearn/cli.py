@@ -10,6 +10,7 @@ from ytlearn.fetch import DEFAULT_ENGINE, fetch_video
 from ytlearn.index import check_library, render_index
 from ytlearn.library import find_videos, load_library, video_id_of
 from ytlearn.storage import ensure_library, write_atomic
+from ytlearn.timefmt import parse_ts
 from ytlearn.whisper import ENGINES
 
 INDEX_FILE = "index.md"
@@ -31,7 +32,8 @@ def rebuild_index(root: Path) -> tuple[str, ...]:
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
     result = fetch_video(
-        args.value, refresh=args.refresh, force_local=args.force_local, fast=args.fast, engine=args.engine
+        args.value, refresh=args.refresh, force_local=args.force_local, fast=args.fast, engine=args.engine,
+        until=args.until,
     )
     if not result.created:
         print("Already in the library; use --refresh to fetch it again.", file=sys.stderr)
@@ -66,6 +68,13 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _time_arg(text: str) -> float:
+    try:
+        return parse_ts(text)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(str(err)) from err
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ytt", description="Save YouTube transcripts to a local library.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -77,6 +86,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="skip YouTube captions and transcribe locally (implies --refresh)")
     fetch.add_argument("--fast", action="store_true",
                        help="use YouTube captions only (manual, else auto); no local model")
+    fetch.add_argument("--until", type=_time_arg, metavar="TIME",
+                       help="keep only the start of the video, up to TIME (e.g. 30:00, 1:15:00, 30m)")
     fetch.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE,
                        help="local transcription engine (default: parakeet)")
     fetch.set_defaults(handler=_cmd_fetch)

@@ -213,3 +213,42 @@ def test_unwritable_library_gives_readable_error(isolated_library, sample_meta):
     isolated_library.write_text("a file, not a folder")
     with pytest.raises(YttError, match="Could not write to the library"):
         fetch_video(sample_meta.id, **ok_fakes(sample_meta))
+
+
+LONG = Transcript((Segment(0, "Start."), Segment(1799, "Edge."), Segment(1800, "Past."), Segment(5000, "Late.")),
+                  "parakeet:parakeet-tdt-0.6b-v2")
+
+
+def test_until_trims_main_and_secondary_and_records_it(isolated_library, sample_meta):
+    auto = Transcript(LONG.segments, "captions-auto")
+    r = fetch_video(sample_meta.id, until=1800.0, metadata=lambda i: sample_meta,
+                    captions=lambda i: Captions(auto=auto),
+                    transcribers={**NO_ENGINES, "parakeet": lambda m: LONG})
+    for path in (r.path, r.path.parent / "captions-auto.md"):
+        text = path.read_text()
+        assert "Edge." in text and "Past." not in text and "Late." not in text
+        assert "until: '30:00'" in text
+
+
+def test_without_until_nothing_is_trimmed(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, metadata=lambda i: sample_meta, captions=no_captions,
+                    transcribers={**NO_ENGINES, "parakeet": lambda m: LONG})
+    text = r.path.read_text()
+    assert "Late." in text and "until:" not in text
+
+
+def test_until_limits_the_audio_download(isolated_library, sample_meta, monkeypatch):
+    seen = {}
+    def fake_parakeet(video_id, language, download):
+        seen["download"] = download
+        return PARAKEET
+    monkeypatch.setattr("ytlearn.fetch.transcribe_parakeet", fake_parakeet)
+    fetch_video(sample_meta.id, until=1800.0, metadata=lambda i: sample_meta, captions=no_captions)
+    assert seen["download"].keywords == {"until": 1800.0}
+
+
+@pytest.mark.parametrize("until", [0.0, -5.0])
+def test_until_must_be_positive(isolated_library, sample_meta, until):
+    with pytest.raises(YttError, match="--until"):
+        fetch_video(sample_meta.id, until=until, metadata=fail_if_called, captions=fail_if_called,
+                    transcribers=NO_ENGINES)

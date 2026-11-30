@@ -74,6 +74,7 @@ ytt fetch <url-or-id> --refresh          # fetch again
 ytt fetch <url-or-id> --fast             # YouTube captions only (manual, else auto); no local model
 ytt fetch <url-or-id> --force-local      # skip captions, transcribe locally (implies --refresh)
 ytt fetch <url-or-id> --engine whisper   # use Whisper instead of Parakeet
+ytt fetch <url-or-id> --until 30:00      # only the first 30 minutes (downloads only that audio)
 ytt find <id | url | title words>        # every word must appear in the title
 ytt index                                # rebuild index.md and print library warnings
 ytt init                                 # create the library and AGENTS.md

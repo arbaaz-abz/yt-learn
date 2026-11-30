@@ -172,3 +172,14 @@ def test_download_audio_other_error_becomes_unavailable(fake_ydl, tmp_path):
     fake_ydl.error = yt_dlp.utils.DownloadError("ERROR: [youtube] x: Video unavailable")
     with pytest.raises(VideoUnavailableError):
         download_audio(VID, tmp_path)
+
+
+def test_download_audio_without_until_downloads_everything(fake_ydl, tmp_path):
+    download_audio(VID, tmp_path)
+    assert "download_ranges" not in fake_ydl.params
+
+
+def test_download_audio_until_downloads_only_the_start(fake_ydl, tmp_path):
+    download_audio(VID, tmp_path, until=1800.0)
+    ranges = fake_ydl.params["download_ranges"]({"duration": 6391}, None)
+    assert list(ranges) == [{"start_time": 0, "end_time": 1800.0}]

@@ -25,14 +25,14 @@ def test_fetch_prints_path_and_rebuilds_index(monkeypatch, capsys, isolated_libr
     out = capsys.readouterr().out
     assert out.strip() == str(isolated_library / "videos" / VID / "transcript.md")
     assert f"| {VID} | Saved video |" in (isolated_library / "index.md").read_text()
-    assert calls == [(VID, {"refresh": False, "force_local": False, "fast": False, "engine": "parakeet"})]
+    assert calls == [(VID, {"refresh": False, "force_local": False, "fast": False, "engine": "parakeet", "until": None})]
 
 
 def test_fetch_passes_flags(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(cli, "fetch_video", fake_fetch(calls))
     cli.main(["fetch", VID, "--refresh", "--force-local", "--engine", "whisper"])
-    assert calls[0][1] == {"refresh": True, "force_local": True, "fast": False, "engine": "whisper"}
+    assert calls[0][1] == {"refresh": True, "force_local": True, "fast": False, "engine": "whisper", "until": None}
 
 
 def test_fetch_passes_fast_flag(monkeypatch, capsys):
@@ -126,3 +126,16 @@ def test_network_failure_mid_fetch_exits_1_and_writes_nothing(monkeypatch, capsy
     assert captured.err.strip().splitlines() == [
         f"ytt: Network error while fetching {sample_meta.id}: Connection reset by peer"]
     assert captured.out == "" and not isolated_library.exists()
+
+
+def test_fetch_passes_until_in_seconds(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli, "fetch_video", fake_fetch(calls))
+    cli.main(["fetch", VID, "--until", "30:00"])
+    assert calls[0][1]["until"] == 1800
+
+
+def test_fetch_rejects_bad_until(capsys):
+    with pytest.raises(SystemExit) as info:
+        cli.main(["fetch", VID, "--until", "soon"])
+    assert info.value.code == 2 and "time" in capsys.readouterr().err

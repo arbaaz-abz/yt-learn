@@ -6,7 +6,8 @@ as ``captions-auto.md`` for cross-checking; ``fast`` uses auto-captions only.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from datetime import date
 from pathlib import Path
 
@@ -18,16 +19,21 @@ from ytlearn.models import Transcript, VideoMeta
 from ytlearn.storage import ensure_library, write_atomic
 from ytlearn.transcript_md import render_transcript
 from ytlearn.video_id import parse_video_id
-from ytlearn.whisper import ENGINES, transcribe_parakeet, transcribe_whisper
+from ytlearn.whisper import ENGINES, download_audio, transcribe_parakeet, transcribe_whisper
 
 TRANSCRIPT_FILE = "transcript.md"
 SECONDARY_FILE = "captions-auto.md"
 DEFAULT_ENGINE = "parakeet"
 Transcriber = Callable[[VideoMeta], Transcript]
-DEFAULT_TRANSCRIBERS: Mapping[str, Transcriber] = {
-    "whisper": lambda meta: transcribe_whisper(meta.id),
-    "parakeet": lambda meta: transcribe_parakeet(meta.id, meta.language),
-}
+
+
+def default_transcribers(until: float | None = None) -> Mapping[str, Transcriber]:
+    """Local engines; with ``until`` they download only the first ``until`` seconds."""
+    download = partial(download_audio, until=until)
+    return {
+        "whisper": lambda meta: transcribe_whisper(meta.id, download),
+        "parakeet": lambda meta: transcribe_parakeet(meta.id, meta.language, download),
+    }
 
 
 @dataclass(frozen=True)
@@ -51,6 +57,7 @@ class _Plan:
     transcriber: Transcriber
     force_local: bool
     fast: bool
+    until: float | None
 
 
 @dataclass(frozen=True)
@@ -60,11 +67,19 @@ class _Fetched:
     secondary: Transcript | None
 
 
-def _check_options(engine: str, force_local: bool, fast: bool) -> None:
+def _check_options(engine: str, force_local: bool, fast: bool, until: float | None) -> None:
+    if until is not None and until <= 0:
+        raise YttError("--until must be a positive time, e.g. 30:00")
     if engine not in ENGINES:
         raise YttError(f"Unknown engine '{engine}'; choose one of: {', '.join(ENGINES)}")
     if fast and force_local:
         raise YttError("--fast uses YouTube captions only, so it can't be combined with --force-local")
+
+
+def _clip(transcript: Transcript | None, until: float | None) -> Transcript | None:
+    if transcript is None or until is None:
+        return transcript
+    return replace(transcript, segments=tuple(s for s in transcript.segments if s.start < until))
 
 
 def _choose(meta: VideoMeta, caps: Captions, plan: _Plan) -> tuple[Transcript, Transcript | None]:
@@ -88,22 +103,23 @@ def _download(
     try:
         meta = metadata(video_id)
         caps = NO_CAPTIONS if plan.force_local else captions(meta.id)
-        return _Fetched(meta, *_choose(meta, caps, plan))
+        main, secondary = _choose(meta, caps, plan)
+        return _Fetched(meta, _clip(main, plan.until), _clip(secondary, plan.until))
     except YttError:
         raise
     except OSError as err:  # ConnectionError, TimeoutError, requests.RequestException
         raise YttError(f"Network error while fetching {video_id}: {err}") from err
 
 
-def _save(library: Path, path: Path, fetched: _Fetched, fetched_on: str) -> None:
+def _save(library: Path, path: Path, fetched: _Fetched, fetched_on: str, until: float | None) -> None:
     secondary = path.parent / SECONDARY_FILE
     try:
         ensure_library(library)
         if fetched.secondary is None:
             secondary.unlink(missing_ok=True)
         else:
-            write_atomic(secondary, render_transcript(fetched.meta, fetched.secondary, fetched_on))
-        write_atomic(path, render_transcript(fetched.meta, fetched.main, fetched_on))
+            write_atomic(secondary, render_transcript(fetched.meta, fetched.secondary, fetched_on, until))
+        write_atomic(path, render_transcript(fetched.meta, fetched.main, fetched_on, until))
     except OSError as err:
         raise YttError(f"Could not write to the library at {library}: {err}") from err
 
@@ -115,6 +131,7 @@ def fetch_video(
     force_local: bool = False,
     fast: bool = False,
     engine: str = DEFAULT_ENGINE,
+    until: float | None = None,
     root: Path | None = None,
     metadata: Callable[[str], VideoMeta] = fetch_metadata,
     captions: Callable[[str], Captions] = fetch_captions,
@@ -124,15 +141,16 @@ def fetch_video(
     """Save ``value``'s transcript to the library and return its path.
 
     An existing transcript is kept unless ``refresh`` or ``force_local`` (skip
-    captions, use ``engine``). ``fast`` uses YouTube captions only. Nothing is
+    captions, use ``engine``). ``fast`` uses YouTube captions only. ``until``
+    keeps only the first ``until`` seconds (and downloads only that audio). Nothing is
     written when any stage fails. Does not rebuild the index.
     """
     video_id = parse_video_id(value)
-    _check_options(engine, force_local, fast)
+    _check_options(engine, force_local, fast, until)
     library = root or library_root()
     path = transcript_path(library, video_id)
     if path.exists() and not (refresh or force_local):
         return FetchResult(path, False)
-    plan = _Plan((transcribers or DEFAULT_TRANSCRIBERS)[engine], force_local, fast)
-    _save(library, path, _download(video_id, metadata, captions, plan), today())
+    plan = _Plan((transcribers or default_transcribers(until))[engine], force_local, fast, until)
+    _save(library, path, _download(video_id, metadata, captions, plan), today(), until)
     return FetchResult(path, True)

@@ -76,6 +76,9 @@ The video ID is the folder name in `videos/<id>/transcript.md`.
    the transcript for `^## ` with line numbers to get section boundaries,
    then read each section with offset/limit. Read the front matter,
    `## Description` and `## Chapters` first.
+   If the front matter has `until:`, the transcript covers only the video up
+   to that time. Say so in the overview, and never describe or guess at what
+   happens after it.
 3. Past sessions: list `videos/<id>/sessions/`. For each file read **only
    its front matter** (`question`, `mode`, `summary`, `topics`), not the body.
 4. Cross-check file: if `videos/<id>/captions-auto.md` exists, do **not**

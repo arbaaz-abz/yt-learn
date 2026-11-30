@@ -34,9 +34,10 @@ def _not_english(language: str, detector: str) -> NonEnglishError:
     )
 
 
-def download_audio(video_id: str, dest: Path) -> Path:
-    """Download the best audio stream into ``dest`` and return its path."""
-    params = ydl_params(format="bestaudio/best", outtmpl=str(dest / "%(id)s.%(ext)s"))
+def download_audio(video_id: str, dest: Path, until: float | None = None) -> Path:
+    """Download the best audio stream into ``dest`` (only up to ``until`` seconds if set)."""
+    ranges = {} if until is None else {"download_ranges": yt_dlp.utils.download_range_func(None, [(0, until)])}
+    params = ydl_params(format="bestaudio/best", outtmpl=str(dest / "%(id)s.%(ext)s"), **ranges)
     try:
         with yt_dlp.YoutubeDL(params) as ydl:
             info = ydl.extract_info(WATCH_URL.format(video_id=video_id), download=True)
