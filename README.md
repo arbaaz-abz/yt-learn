@@ -29,9 +29,11 @@ documents the schema, so any agent can read the library or extend it.
 
 ```sh
 uv tool install --editable .
-ln -s "$PWD/.claude/skills/learn" ~/.claude/skills/learn
 ytt init
 ```
+
+`/learn` is a project skill: it is available when Claude Code runs in this
+repo. `ytt` is installed globally, so any agent can call it from anywhere.
 
 The library lives at `~/Documents/YTTranscript/library`. To put it somewhere
 else, set `YTLEARN_LIBRARY`. `ytt` never writes to the current directory. The
@@ -47,19 +49,18 @@ uv tool upgrade ytlearn        # or: uv tool install --editable . --reinstall
 
 `/learn` starts several background research agents. Without these
 permissions, each agent asks you to approve every search and file write.
-Merge this block into `~/.claude/settings.json`, and replace the path with
-your library root:
+Merge these rules into `permissions.allow` in `~/.claude/settings.json`
+(replace the path if your library lives elsewhere). `Edit(...)` rules cover
+every file-writing tool.
 
 ```json
 {
   "permissions": {
-    "additionalDirectories": ["~/Documents/YTTranscript/library"],
     "allow": [
       "Bash(ytt *)",
       "WebSearch",
       "WebFetch",
-      "Edit(~/Documents/YTTranscript/library/**)",
-      "Write(~/Documents/YTTranscript/library/**)"
+      "Edit(~/Documents/YTTranscript/library/**)"
     ]
   }
 }
