@@ -5,6 +5,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ytlearn.library import Doc, Library, relative, video_id_of
+from ytlearn.outlets import outlet_warnings
+from ytlearn.quotecheck import quote_warnings
 
 REQUIRED_FIELDS = ("Who holds it", "Strongest case", "Primary voice", "Key evidence", "Endorsement test")
 CITING_FIELDS = ("Primary voice", "Key evidence")
@@ -204,11 +206,20 @@ def _session_warnings(lib: Library) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _outlet_citation_warnings(lib: Library) -> tuple[str, ...]:
+    source_slugs = frozenset(doc.path.stem for doc in lib.sources)
+    return tuple(warning for outlet in sorted(lib.outlets, key=lambda d: d.path.stem)
+                 for warning in _prose_warnings(relative(lib.root, outlet.path), outlet.body, source_slugs))
+
+
 def check_library(lib: Library) -> tuple[str, ...]:
-    """Return every spec 7.6 warning as ``"<relative path>: <problem>"``."""
+    """Return every library warning as ``"<relative path>: <problem>"``."""
     return (
         lib.errors
         + _duplicate_url_warnings(lib)
+        + quote_warnings(lib)
+        + outlet_warnings(lib)
+        + _outlet_citation_warnings(lib)
         + _duplicate_name_warnings(lib)
         + _topic_warnings(lib)
         + _session_warnings(lib)

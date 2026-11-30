@@ -5,8 +5,9 @@ import tempfile
 from importlib.resources import files
 from pathlib import Path
 
-LIBRARY_DIRS = ("videos", "topics", "sources")
+LIBRARY_DIRS = ("videos", "topics", "sources", "outlets")
 AGENTS_FILE = "AGENTS.md"
+AGENTS_BACKUP = "AGENTS.md.bak"
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -37,3 +38,23 @@ def ensure_library(root: Path) -> None:
     agents = root / AGENTS_FILE
     if not agents.exists():
         write_atomic(agents, agents_template())
+
+
+def agents_is_current(root: Path) -> bool:
+    """True when the library's AGENTS.md matches the packaged schema."""
+    agents = root / AGENTS_FILE
+    return agents.exists() and agents.read_text(encoding="utf-8") == agents_template()
+
+
+def update_agents(root: Path) -> bool:
+    """Replace an out-of-date AGENTS.md with the packaged schema, keeping the old copy.
+
+    Returns True when the file was replaced.
+    """
+    if agents_is_current(root):
+        return False
+    agents = root / AGENTS_FILE
+    if agents.exists():
+        write_atomic(root / AGENTS_BACKUP, agents.read_text(encoding="utf-8"))
+    write_atomic(agents, agents_template())
+    return True

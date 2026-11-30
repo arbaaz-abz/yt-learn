@@ -1216,6 +1216,7 @@ dependencies = [
     { name = "mlx-whisper" },
     { name = "parakeet-mlx" },
     { name = "pyyaml" },
+    { name = "truststore" },
     { name = "youtube-transcript-api" },
     { name = "yt-dlp", extra = ["default"] },
 ]
@@ -1231,6 +1232,7 @@ requires-dist = [
     { name = "mlx-whisper" },
     { name = "parakeet-mlx" },
     { name = "pyyaml" },
+    { name = "truststore" },
     { name = "youtube-transcript-api", specifier = ">=1.2.5,<2" },
     { name = "yt-dlp", extras = ["default"] },
 ]

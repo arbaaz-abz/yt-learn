@@ -16,6 +16,7 @@ library/
     sessions/YYYY-MM-DD-HHMM-<slug>.md
   topics/<slug>.md            # shared concept pages; owned by the skill
   sources/<slug>.md           # one note per source; owned by the skill
+  outlets/<slug>.md           # one note per domain: ownership, funder, leaning; owned by the skill
 ```
 
 - Do not edit `transcript.md`, `captions-auto.md` or `index.md` by hand. `ytt fetch` writes the
@@ -107,6 +108,8 @@ Rules:
   A Markdown link `[text](url)` is not a citation.
 - A merge never removes a viewpoint without recording why (in the page).
 - Keep facts and opinion apart. Do not write a claim without a source.
+- Cite `[source-slug]` only for a claim listed, with its quote, in that
+  source's `## Claims used`. Say no more than the quote supports.
 
 ## `sources/<slug>.md` (one note per source)
 
@@ -129,9 +132,53 @@ reliability: trusted | usable-with-caveat | unconfirmed | refuted
   source, not what it says about itself. `leaning` and `reliability` are
   separate fields; never infer one from the other.
 - Body: `## Claims used` — the specific claims this library relies on, each
-  with the topic page that uses it.
+  with the page that uses it, and below it at least one **verbatim quote**
+  from the source's page on a `>` line:
+
+  ```markdown
+  ## Claims used
+  - Wolfe defines Christian nationalism as a nation acting for its own complete good (topics/christian-nationalism.md)
+    > a Christian nation acting as such and for itself in the interest of the nation's complete good
+  ```
+
+  Copy quotes word for word from the page: never from a search snippet, a
+  summary or memory. At least 4 words. `...` may skip a few words inside a
+  passage (each part at least 3 words); no other edits. A claim that no
+  passage on the page states is not a claim this source supports.
+- `ytt verify` fetches the page and checks every quote. It writes three
+  CLI-owned fields; never write or edit them by hand: `quote_check`
+  (`verified` | `failed` | `unreachable`), `quote_check_date`,
+  `quote_check_hash` (fingerprint of the URL and quotes; editing either
+  makes the check stale). `unreachable` means the page could not be read
+  (blocked, PDF, needs JavaScript); `ytt index` lists those in a note.
 - One file per canonical URL: reuse an existing note. Several outlets
   repeating one press release count as **one** source.
+
+## `outlets/<slug>.md` (one note per domain; internal)
+
+Who runs and funds a domain, and which way it leans. For weighing and
+balancing sources only: **never** drop or down-rank a source for its
+outlet's leaning or funding, and do not show these labels to the user
+unless asked. Slug: the domain with `.` → `-` (`rt.com` → `rt-com`).
+
+```yaml
+domain: rt.com                  # unique; also covers subdomains (news.rt.com)
+name: RT
+ownership: state-controlled     # state-controlled | public-broadcaster | government | party |
+                                # private | nonprofit | academic | community | individual | unknown
+funder: Russian government (ANO TV-Novosti)
+leaning: <stated or evident leaning, or "none evident">
+reliability: usable-with-caveat # outlet track record, by SIFT lateral reading; same scale as sources
+updated: YYYY-MM-DD
+```
+
+Body: `## Evidence` (required): the facts behind the fields, each citing a
+`[source-slug]` whose note quotes them (often the outlet's Wikipedia page or
+a press-freedom report). Optional `## Notes`: subjects where this outlet's
+reporting needs a cross-check.
+
+Every source's URL domain (or a parent domain: `yale.edu` covers
+`news.yale.edu`) must have an outlet note; the most specific one wins.
 
 ## `videos/<id>/sessions/YYYY-MM-DD-HHMM-<slug>.md` (Q&A sessions)
 
@@ -161,7 +208,8 @@ first to find existing knowledge before you research again.
 
 ## After every edit
 
-Run `ytt index`. It rebuilds `index.md` and checks the library (the rules
-above). Every `[slug]` citation that contains a hyphen, in any topic or
-session file, must match a file in `sources/`. **Zero warnings are
-expected.** Fix every warning before you finish.
+After adding or changing source quotes, run `ytt verify` (it checks new and
+changed notes). Then run `ytt index`. It rebuilds `index.md` and checks the
+library (the rules above). Every `[slug]` citation that contains a hyphen,
+in any topic, session or outlet file, must match a file in `sources/`.
+**Zero warnings are expected.** Fix every warning before you finish.

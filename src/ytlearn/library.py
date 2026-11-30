@@ -13,6 +13,7 @@ VIDEO_GLOB = "videos/*/transcript.md"
 SESSION_GLOB = "videos/*/sessions/*.md"
 TOPIC_GLOB = "topics/*.md"
 SOURCE_GLOB = "sources/*.md"
+OUTLET_GLOB = "outlets/*.md"
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class Library:
     sources: tuple[Doc, ...]
     sessions: tuple[Doc, ...]
     errors: tuple[str, ...]  # "<relative path>: <problem>" for skipped files
+    outlets: tuple[Doc, ...] = ()
 
 
 def relative(root: Path, path: Path) -> str:
@@ -56,10 +58,11 @@ def _load_kind(root: Path, pattern: str) -> tuple[tuple[Doc, ...], tuple[str, ..
 
 def load_library(root: Path) -> Library:
     """Load every document under ``root``; unparsable files go to ``errors``."""
-    kinds = tuple(_load_kind(root, p) for p in (VIDEO_GLOB, TOPIC_GLOB, SOURCE_GLOB, SESSION_GLOB))
-    (videos, _), (topics, _), (sources, _), (sessions, _) = kinds
+    globs = (VIDEO_GLOB, TOPIC_GLOB, SOURCE_GLOB, SESSION_GLOB, OUTLET_GLOB)
+    kinds = tuple(_load_kind(root, p) for p in globs)
+    (videos, _), (topics, _), (sources, _), (sessions, _), (outlets, _) = kinds
     errors = tuple(error for _, errs in kinds for error in errs)
-    return Library(root, videos, topics, sources, sessions, errors)
+    return Library(root, videos, topics, sources, sessions, errors, outlets)
 
 
 def video_id_of(doc: Doc) -> str:

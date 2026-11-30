@@ -1,7 +1,8 @@
-"""``ytt`` command line: fetch, find, index, init."""
+"""``ytt`` command line: fetch, find, index, init, verify."""
 
 import argparse
 import sys
+from datetime import date
 from pathlib import Path
 
 from ytlearn.config import library_root
@@ -9,7 +10,9 @@ from ytlearn.errors import YttError
 from ytlearn.fetch import DEFAULT_ENGINE, fetch_video
 from ytlearn.index import check_library, render_index
 from ytlearn.library import find_videos, load_library, video_id_of
-from ytlearn.storage import ensure_library, write_atomic
+from ytlearn.pagefetch import fetch_page_text
+from ytlearn.quotecheck import FAILED, UNREACHABLE, VERIFIED, SourceCheck, unreachable_sources, verify_sources
+from ytlearn.storage import AGENTS_BACKUP, agents_is_current, ensure_library, update_agents, write_atomic
 from ytlearn.timefmt import parse_ts
 from ytlearn.whisper import ENGINES
 
@@ -54,17 +57,52 @@ def _cmd_find(args: argparse.Namespace) -> int:
 
 
 def _cmd_index(args: argparse.Namespace) -> int:
-    warnings = rebuild_index(library_root())
+    root = library_root()
+    warnings = rebuild_index(root)
     for warning in warnings:
         print(f"warning: {warning}")
+    unreadable = unreachable_sources(load_library(root))
+    if unreadable:
+        print(f"note: page unreadable, quotes not machine-checked: {', '.join(unreadable)}")
     print(_warning_count(len(warnings)))
     return EXIT_OK
+
+
+STATUS_LABELS = {VERIFIED: "verified", FAILED: "FAILED", UNREACHABLE: "unreachable"}
+STATUS_WIDTH = 12
+
+
+def _print_check(check: SourceCheck) -> None:
+    print(f"{STATUS_LABELS[check.status]:<{STATUS_WIDTH}} {check.slug}  {check.reason}")
+    for result in check.results:
+        if result.problem:
+            print(f'  - {result.problem}: "{result.quote}"')
+            print(f"    claim: {result.claim}")
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    lib = load_library(library_root())
+    checks = verify_sources(lib, tuple(args.slugs), args.all, fetch_page_text, date.today().isoformat())
+    if not checks:
+        print("Nothing to check: every source's current quotes were checked.")
+        return EXIT_OK
+    for check in checks:
+        _print_check(check)
+    counts = {status: sum(1 for c in checks if c.status == status) for status in STATUS_LABELS}
+    print(f"{len(checks)} checked: {counts[VERIFIED]} verified, {counts[FAILED]} failed, "
+          f"{counts[UNREACHABLE]} unreachable")
+    return EXIT_ERROR if counts[FAILED] else EXIT_OK
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
     root = library_root()
     ensure_library(root)
     print(f"Library ready at {root}")
+    if args.update and update_agents(root):
+        print(f"Updated AGENTS.md to the current schema (old copy: {AGENTS_BACKUP})")
+    elif not agents_is_current(root):
+        print("AGENTS.md is out of date; run `ytt init --update` to replace it "
+              f"(the old copy is kept as {AGENTS_BACKUP})")
     return EXIT_OK
 
 
@@ -100,7 +138,15 @@ def build_parser() -> argparse.ArgumentParser:
     index.set_defaults(handler=_cmd_index)
 
     init = commands.add_parser("init", help="create the library folder and AGENTS.md")
+    init.add_argument("--update", action="store_true",
+                      help=f"replace an out-of-date AGENTS.md with the current schema (old copy: {AGENTS_BACKUP})")
     init.set_defaults(handler=_cmd_init)
+
+    verify = commands.add_parser(
+        "verify", help="check that each source note's quotes are on its page (default: new or changed notes)")
+    verify.add_argument("slugs", nargs="*", help="source slugs to check (default: those not checked yet)")
+    verify.add_argument("--all", action="store_true", help="check every source again")
+    verify.set_defaults(handler=_cmd_verify)
     return parser
 
 

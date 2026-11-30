@@ -1,9 +1,10 @@
 import pytest
 
-from helpers import write_video
+from helpers import write_doc, write_video
 from ytlearn import cli
 from ytlearn.errors import NonEnglishError
 from ytlearn.fetch import FetchResult
+from ytlearn.pagefetch import PageUnavailable
 
 VID = "dQw4w9WgXcQ"
 
@@ -107,6 +108,17 @@ def test_init_creates_agents_md(capsys, isolated_library):
     assert str(isolated_library) in capsys.readouterr().out
 
 
+def test_init_reports_and_updates_old_agents_md(capsys, isolated_library):
+    cli.main(["init"])
+    (isolated_library / "AGENTS.md").write_text("old schema")
+    capsys.readouterr()
+    assert cli.main(["init"]) == 0
+    assert "AGENTS.md is out of date; run `ytt init --update`" in capsys.readouterr().out
+    assert cli.main(["init", "--update"]) == 0
+    assert "Updated AGENTS.md to the current schema (old copy: AGENTS.md.bak)" in capsys.readouterr().out
+    assert (isolated_library / "AGENTS.md.bak").read_text() == "old schema"
+
+
 def test_no_command_shows_usage(capsys):
     with pytest.raises(SystemExit) as info:
         cli.main([])
@@ -139,3 +151,74 @@ def test_fetch_rejects_bad_until(capsys):
     with pytest.raises(SystemExit) as info:
         cli.main(["fetch", VID, "--until", "soon"])
     assert info.value.code == 2 and "time" in capsys.readouterr().err
+
+
+# ---------- verify ----------
+
+PAGE = "Officials said that turnout rose by twelve percent in rural districts last year."
+
+
+def quoted_source(lib, slug, quote="turnout rose by twelve percent in rural districts", **extra):
+    meta = {"url": f"https://{slug}.org/page", "title": slug, **extra}
+    body = f"## Claims used\n- Rural turnout rose 12% (topics/t.md)\n  > {quote}\n"
+    return write_doc(lib / "sources" / f"{slug}.md", meta, body)
+
+
+def fake_page(blocked=()):
+    def fetch(url):
+        if any(slug in url for slug in blocked):
+            raise PageUnavailable("HTTP 403")
+        return PAGE
+    return fetch
+
+
+def test_verify_reports_each_source_and_exits_1_on_failure(monkeypatch, capsys, isolated_library):
+    monkeypatch.setattr(cli, "fetch_page_text", fake_page(blocked=("gamma",)))
+    quoted_source(isolated_library, "alpha-src")
+    quoted_source(isolated_library, "beta-src", quote="turnout fell sharply in every rural district")
+    quoted_source(isolated_library, "gamma-src")
+    assert cli.main(["verify"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "verified     alpha-src  1/1 quotes found",
+        "FAILED       beta-src  0/1 quotes found",
+        '  - not found on the page: "turnout fell sharply in every rural district"',
+        "    claim: Rural turnout rose 12% (topics/t.md)",
+        "unreachable  gamma-src  HTTP 403",
+        "3 checked: 1 verified, 1 failed, 1 unreachable",
+    ]
+    assert "quote_check: verified" in (isolated_library / "sources" / "alpha-src.md").read_text()
+
+
+def test_verify_with_nothing_to_check(monkeypatch, capsys, isolated_library):
+    monkeypatch.setattr(cli, "fetch_page_text", fake_page())
+    quoted_source(isolated_library, "alpha-src")
+    assert cli.main(["verify"]) == 0
+    capsys.readouterr()
+    assert cli.main(["verify"]) == 0
+    assert capsys.readouterr().out.strip() == "Nothing to check: every source's current quotes were checked."
+
+
+def test_verify_named_slugs_and_all(monkeypatch, capsys, isolated_library):
+    monkeypatch.setattr(cli, "fetch_page_text", fake_page())
+    quoted_source(isolated_library, "alpha-src")
+    quoted_source(isolated_library, "beta-src")
+    assert cli.main(["verify", "beta-src"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "1 checked: 1 verified, 0 failed, 0 unreachable"
+    assert cli.main(["verify", "--all"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "2 checked: 2 verified, 0 failed, 0 unreachable"
+
+
+def test_verify_unknown_slug_is_an_error(capsys, isolated_library):
+    assert cli.main(["verify", "ghost"]) == 1
+    assert "no source note sources/ghost.md" in capsys.readouterr().err
+
+
+def test_index_notes_unreachable_sources(monkeypatch, capsys, isolated_library):
+    monkeypatch.setattr(cli, "fetch_page_text", fake_page(blocked=("gamma",)))
+    quoted_source(isolated_library, "gamma-src")
+    cli.main(["verify"])
+    capsys.readouterr()
+    cli.main(["index"])
+    out = capsys.readouterr().out
+    assert "note: page unreadable, quotes not machine-checked: gamma-src" in out

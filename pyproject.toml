@@ -10,6 +10,7 @@ dependencies = [
     "mlx-whisper",
     "parakeet-mlx",
     "pyyaml",
+    "truststore",
 ]
 
 [project.scripts]
@@ -30,7 +31,7 @@ packages = ["src/ytlearn"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: hits YouTube"]
+markers = ["network: hits YouTube or other websites"]
 addopts = "-m 'not network' --cov=ytlearn --cov-report=term-missing"
 
 [tool.coverage.run]

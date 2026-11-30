@@ -3,6 +3,7 @@ import pytest
 from helpers import write_doc, write_video
 from ytlearn.index import check_library, render_index
 from ytlearn.library import load_library
+from ytlearn.quotes import parse_claims, quotes_hash
 
 VID = "dQw4w9WgXcQ"
 FIELDS = ("Who holds it", "Strongest case", "Primary voice", "Key evidence", "Endorsement test")
@@ -36,11 +37,22 @@ def write_topic(lib, slug="faith", body=None, **meta):
     return write_doc(lib / "topics" / f"{slug}.md", fields, body if body is not None else topic_body())
 
 
+SOURCE_BODY = "## Claims used\n- A claim (topics/faith.md)\n  > the exact words from the page\n"
+
+
 def write_source(lib, slug, url=None):
-    meta = {"url": url or f"https://{slug}.example.com/page", "title": slug, "author": "Org",
+    url = url or f"https://{slug}.example.com/page"
+    meta = {"url": url, "title": slug, "author": "Org",
             "date": "2026-01-01", "type": "academic", "leaning": "none stated",
-            "reliability": "trusted"}
-    return write_doc(lib / "sources" / f"{slug}.md", meta, "## Claims used\n- A claim.\n")
+            "reliability": "trusted", "quote_check": "verified", "quote_check_date": "2026-11-30",
+            "quote_check_hash": quotes_hash(url, parse_claims(SOURCE_BODY))}
+    return write_doc(lib / "sources" / f"{slug}.md", meta, SOURCE_BODY)
+
+
+def write_outlet(lib, slug="example-com", domain="example.com", evidence="[alpha-org-a]"):
+    meta = {"domain": domain, "name": "Example", "ownership": "academic", "funder": "Tuition",
+            "leaning": "none evident", "reliability": "trusted", "updated": "2026-11-30"}
+    return write_doc(lib / "outlets" / f"{slug}.md", meta, f"## Evidence\n- A university {evidence}\n")
 
 
 def write_session(lib, mode="debate", body=None, name="2026-11-29-1200-healthy.md"):
@@ -56,6 +68,7 @@ def valid_library(isolated_library):
     write_topic(isolated_library)
     for slug in ("alpha-org-a", "beta-org-b", "gamma-org-c", "delta-org-d"):
         write_source(isolated_library, slug)
+    write_outlet(isolated_library)
     write_session(isolated_library)
     return isolated_library
 
@@ -204,3 +217,21 @@ def test_scalar_aliases_and_null_videos_are_tolerated(valid_library):
     lib = load_library(valid_library)
     assert check_library(lib) == ()
     assert "| hope | Hope | optimism | Trust in the unseen. |  |" in render_index(lib)
+
+
+def test_source_quote_problems_are_library_warnings(valid_library):
+    path = valid_library / "sources" / "beta-org-b.md"
+    path.write_text(path.read_text().replace("the exact words from the page", "other words on the page"))
+    assert warnings(valid_library) == (
+        "sources/beta-org-b.md: quotes or URL changed since the last check; run `ytt verify beta-org-b`",)
+
+
+def test_outlet_problems_are_library_warnings(valid_library):
+    (valid_library / "outlets" / "example-com.md").unlink()
+    assert warnings(valid_library)[0] == (
+        "sources/alpha-org-a.md: no outlet note for alpha-org-a.example.com; add outlets/alpha-org-a-example-com.md")
+
+
+def test_missing_source_cited_in_outlet_note(valid_library):
+    write_outlet(valid_library, evidence="[ghost-org-x]")
+    assert warnings(valid_library) == ("outlets/example-com.md: cites missing source [ghost-org-x]",)
