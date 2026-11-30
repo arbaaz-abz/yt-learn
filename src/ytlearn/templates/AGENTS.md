@@ -1,9 +1,8 @@
 # YT Learn library — schema and conventions
 
-This folder is a plain-Markdown knowledge base of YouTube transcripts,
-topic pages, source notes and Q&A sessions. Any agent may read it. Follow
-this file exactly when you write here. The library is **local-only**:
-do not commit, push or upload it.
+A plain-Markdown knowledge base of YouTube transcripts, topic pages, source
+notes and Q&A sessions, readable by any agent. Follow this file exactly when
+you write here. The library is **local-only**: never commit, push or upload it.
 
 ## Layout
 
@@ -99,8 +98,6 @@ non-alphanumerics → `-`, max 60 chars, `-2` suffix on collision with a
 *different* canonical URL. Example: `https://www.pewresearch.org/religion/2022/10/27/christian-nationalism/`
 → `pewresearch-org-christian-nationalism`.
 
-Front matter fields:
-
 ```yaml
 url: <canonical URL>            # unique across sources/
 title: ...
@@ -116,9 +113,8 @@ reliability: trusted | usable-with-caveat | unconfirmed | refuted
   separate fields; never infer one from the other.
 - Body: `## Claims used` — the specific claims this library relies on, each
   with the topic page that uses it.
-- Several outlets repeating one press release count as **one** source.
-- One file per canonical URL. Reuse the existing note instead of making a
-  second one.
+- One file per canonical URL: reuse an existing note. Several outlets
+  repeating one press release count as **one** source.
 
 ## `videos/<id>/sessions/YYYY-MM-DD-HHMM-<slug>.md` (Q&A sessions)
 
@@ -148,9 +144,5 @@ first to find existing knowledge before you research again.
 
 ## After every edit
 
-Run `ytt index`. It rebuilds `index.md` and checks the library. **Zero
-warnings are expected.** Fix every warning before you finish. It warns about:
-cited source slugs without a file; duplicate source URLs; duplicate topic
-aliases; topic `videos:` IDs without a video folder; viewpoints missing a
-required field; viewpoints with fewer than 2 sources; debate sessions without
-a cruxes section; front matter that fails to parse.
+Run `ytt index`. It rebuilds `index.md` and checks the library (the rules
+above). **Zero warnings are expected.** Fix every warning before you finish.
