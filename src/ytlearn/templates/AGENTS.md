@@ -84,7 +84,11 @@ Rules:
   in `sources/`. `Primary voice:` and `Key evidence:` together must cite at
   least 2 sources for each viewpoint.
 - Every viewpoint needs non-empty `Who holds it:`, `Strongest case:`,
-  `Primary voice:`, `Key evidence:` and `Endorsement test:` lines.
+  `Primary voice:`, `Key evidence:` and `Endorsement test:` lines. Write each
+  value on the same line as its label (`- Key evidence: [a], [b]`); the
+  checker reads only that line.
+- `ytt index` counts citations only in `Primary voice:` and `Key evidence:`.
+  A Markdown link `[text](url)` is not a citation.
 - A merge never removes a viewpoint without recording why (in the page).
 - Keep facts and opinion apart. Do not write a claim without a source.
 
