@@ -1,3 +1,4 @@
+import http.client
 import socket
 from email.message import Message
 from urllib.error import HTTPError, URLError
@@ -117,3 +118,23 @@ def test_fetch_unknown_charset_falls_back_to_utf8(monkeypatch):
 
 def test_unclosed_head_does_not_hide_the_body():
     assert html_to_text("<html><head><title>T</title><body><p>Body text here.</p>") == "T Body text here."
+
+
+def test_non_ascii_and_space_urls_are_percent_encoded(monkeypatch):
+    seen = serve(monkeypatch, f"<p>{WORDS}</p>".encode())
+    fetch_page_text("https://en.wikipedia.org/wiki/Erwin_Schrödinger?q=a b")
+    assert seen[0][0].full_url == "https://en.wikipedia.org/wiki/Erwin_Schr%C3%B6dinger?q=a%20b"
+
+
+def test_already_encoded_url_is_not_encoded_twice(monkeypatch):
+    seen = serve(monkeypatch, f"<p>{WORDS}</p>".encode())
+    fetch_page_text("https://a.org/Schr%C3%B6dinger")
+    assert seen[0][0].full_url == "https://a.org/Schr%C3%B6dinger"
+
+
+@pytest.mark.parametrize("error", [UnicodeEncodeError("ascii", "x", 0, 1, "bad"), ValueError("bad"),
+                                   http.client.InvalidURL("bad")])
+def test_invalid_url_errors_become_page_unavailable(monkeypatch, error):
+    serve(monkeypatch, error=error)
+    with pytest.raises(PageUnavailable, match="invalid URL"):
+        fetch_page_text("https://a.org/x")

@@ -25,6 +25,9 @@ _SECTION_RE = re.compile(rf"^## {CLAIMS_HEADING}\s*$", re.IGNORECASE | re.MULTIL
 _NEXT_SECTION_RE = re.compile(r"^## ", re.MULTILINE)
 _ELLIPSIS_RE = re.compile(r"\[\s*(?:\.\.\.|…)\s*\]|\.\.\.|…")
 _NON_WORD_RE = re.compile(r"[\W_]+")
+# Editorial brackets around letters, as in "[t]he" or "[I]": keep the letters, drop the brackets.
+_EDITORIAL_RE = re.compile(r"\[([^\W\d_]+)\]")
+FRAGMENT_SEPARATOR = " ... "
 _QUOTE_MARKS = "\"“”"
 
 
@@ -73,7 +76,8 @@ def normalize(text: str) -> str:
 
 
 def _fragments(quote: str) -> tuple[str, ...]:
-    parts = (normalize(part) for part in _ELLIPSIS_RE.split(quote))
+    unbracketed = _EDITORIAL_RE.sub(r"\1", quote)
+    parts = (normalize(part) for part in _ELLIPSIS_RE.split(unbracketed))
     return tuple(part for part in parts if part)
 
 
@@ -114,6 +118,6 @@ def find_quote(quote: str, page: str) -> bool:
 
 def quotes_hash(url: str, claims: tuple[Claim, ...]) -> str:
     """Fingerprint of the URL and every quote; claim wording does not count."""
-    quotes = (normalize(q) for claim in claims for q in claim.quotes)
+    quotes = (FRAGMENT_SEPARATOR.join(_fragments(q)) for claim in claims for q in claim.quotes)
     text = "\n".join((str(url).strip(), *quotes))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:HASH_CHARS]

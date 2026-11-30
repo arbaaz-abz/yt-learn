@@ -1,10 +1,12 @@
 """Fetch a web page and return its visible text, for quote checks."""
 
+import http.client
 import re
 import ssl
 from functools import cache
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import truststore
@@ -16,6 +18,8 @@ USER_AGENT = "Mozilla/5.0 (compatible; ytlearn-quote-check/0.1)"
 HTML_TYPES = ("text/html", "application/xhtml+xml")
 TEXT_TYPES = (*HTML_TYPES, "text/plain")
 ALLOWED_SCHEMES = ("http://", "https://")
+# Reserved URL characters plus "%", so encoding is idempotent and only spaces/non-ASCII change.
+URL_SAFE_CHARS = ":/?#[]@!$&'()*+,;=%~"
 HIDDEN_TAGS = frozenset({"script", "style", "noscript", "template", "svg"})
 BLOCK_TAGS = frozenset({
     "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt", "figcaption",
@@ -80,8 +84,13 @@ def _read_limited(response) -> bytes:
     return body
 
 
+def _encode_url(url: str) -> str:
+    """Percent-encode spaces and non-ASCII characters; leave existing escapes alone."""
+    return quote(url, safe=URL_SAFE_CHARS)
+
+
 def _download(url: str) -> tuple[str, bytes, str]:
-    request = Request(url, headers={"User-Agent": USER_AGENT})
+    request = Request(_encode_url(url), headers={"User-Agent": USER_AGENT})
     try:
         with urlopen(request, timeout=FETCH_TIMEOUT_SECONDS, context=_ssl_context()) as response:
             content_type = response.headers.get_content_type()
@@ -95,6 +104,8 @@ def _download(url: str) -> tuple[str, bytes, str]:
         raise PageUnavailable(f"network error: {err.reason}") from err
     except (TimeoutError, OSError) as err:
         raise PageUnavailable(f"network error: {err}") from err
+    except (ValueError, http.client.HTTPException) as err:  # UnicodeEncodeError, InvalidURL, bad status line
+        raise PageUnavailable(f"invalid URL or response: {err}") from err
 
 
 def _decode(body: bytes, charset: str) -> str:

@@ -82,6 +82,15 @@ def _clip(transcript: Transcript | None, until: float | None) -> Transcript | No
     return replace(transcript, segments=tuple(s for s in transcript.segments if s.start < until))
 
 
+def _require_text(transcript: Transcript, video_id: str, until: float | None) -> Transcript:
+    """Return ``transcript``, or raise if no segment has text (so nothing empty is saved and cached)."""
+    if any(s.text.strip() for s in transcript.segments):
+        return transcript
+    if until is not None:
+        raise YttError(f"No speech in {video_id} before --until; try a later time")
+    raise YttError(f"The transcript for {video_id} has no text; try --force-local or another --engine")
+
+
 def _choose(meta: VideoMeta, caps: Captions, plan: _Plan) -> tuple[Transcript, Transcript | None]:
     """Return (main transcript, secondary auto-captions or None)."""
     if caps.manual is not None:
@@ -104,7 +113,8 @@ def _download(
         meta = metadata(video_id)
         caps = NO_CAPTIONS if plan.force_local else captions(meta.id)
         main, secondary = _choose(meta, caps, plan)
-        return _Fetched(meta, _clip(main, plan.until), _clip(secondary, plan.until))
+        return _Fetched(meta, _require_text(_clip(main, plan.until), meta.id, plan.until),
+                        _clip(secondary, plan.until))
     except YttError:
         raise
     except OSError as err:  # ConnectionError, TimeoutError, requests.RequestException

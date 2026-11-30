@@ -111,3 +111,15 @@ def test_text_before_the_first_claim_is_ignored():
 def test_plain_lines_after_a_claims_quotes_are_ignored():
     body = "## Claims used\n- Claim\n  > the quote is right here\n  a stray note\n"
     assert parse_claims(body) == (Claim("Claim", ("the quote is right here",)),)
+
+
+def test_bracketed_editorial_letters_in_quotes_match_the_page():
+    page = normalize("The court held that the statute applies here. So I said it was done.")
+    assert find_quote("[t]he court held that the statute applies", page)
+    assert find_quote("[I] said it was done", page)
+
+
+def test_quotes_hash_changes_when_ellipsis_is_added_or_removed():
+    plain = (Claim("x", ("one two three four five six",)),)
+    elided = (Claim("x", ("one two three ... four five six",)),)
+    assert quotes_hash("https://a.org", plain) != quotes_hash("https://a.org", elided)

@@ -49,9 +49,16 @@ uv tool upgrade ytlearn        # or: uv tool install --editable . --reinstall
 
 `/learn` starts several background research agents. Without these
 permissions, each agent asks you to approve every search and file write.
-Merge these rules into `permissions.allow` in `~/.claude/settings.json`
-(replace the path if your library lives elsewhere). `Edit(...)` rules cover
-every file-writing tool.
+Merge these rules into `permissions.allow` in this repo's
+`.claude/settings.local.json` (replace the path if your library lives
+elsewhere). `Edit(...)` rules cover every file-writing tool.
+
+Keep them in this repo, not in `~/.claude/settings.json`. `/learn` reads
+transcripts, descriptions and web pages written by strangers. With
+`WebFetch` allowed everywhere, text planted in one of those could make an
+agent in any project fetch a URL that carries your files, with no prompt to
+stop it. The skill tells agents to treat that text as data, but the
+permission scope is the backstop.
 
 ```json
 {

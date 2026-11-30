@@ -154,7 +154,7 @@ def test_transcriber_receives_metadata(isolated_library, sample_meta):
     seen = []
     def parakeet(meta):
         seen.append(meta)
-        return Transcript((), "parakeet:parakeet-tdt-0.6b-v2")
+        return PARAKEET
     fetch_video(sample_meta.id, engine="parakeet", metadata=lambda i: sample_meta,
                 captions=no_captions, transcribers={**NO_ENGINES, "parakeet": parakeet})
     assert seen == [sample_meta]
@@ -252,3 +252,19 @@ def test_until_must_be_positive(isolated_library, sample_meta, until):
     with pytest.raises(YttError, match="--until"):
         fetch_video(sample_meta.id, until=until, metadata=fail_if_called, captions=fail_if_called,
                     transcribers=NO_ENGINES)
+
+
+@pytest.mark.parametrize("segments", [(), (Segment(0, "  "),)])
+def test_empty_transcript_is_an_error_and_writes_nothing(isolated_library, sample_meta, segments):
+    empty = Transcript(segments, "captions-manual")
+    with pytest.raises(YttError, match="no text"):
+        fetch_video(sample_meta.id, metadata=lambda i: sample_meta,
+                    captions=lambda i: Captions(manual=empty), transcribers=NO_ENGINES)
+    assert not isolated_library.exists()
+
+
+def test_until_before_first_line_is_an_error(isolated_library, sample_meta):
+    late = Transcript((Segment(120, "Hi."),), "captions-manual")
+    with pytest.raises(YttError, match="--until"):
+        fetch_video(sample_meta.id, until=60, metadata=lambda i: sample_meta,
+                    captions=lambda i: Captions(manual=late), transcribers=NO_ENGINES)

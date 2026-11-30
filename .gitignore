@@ -10,3 +10,4 @@ htmlcov/
 *.webm
 library/
 docs/superpowers/
+.claude/settings.local.json
