@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from ytlearn.library import Doc, Library, relative, video_id_of
 from ytlearn.outlets import outlet_warnings
 from ytlearn.quotecheck import quote_warnings
+from ytlearn.review import review_rows, review_warnings
 
 REQUIRED_FIELDS = ("Who holds it", "Strongest case", "Primary voice", "Key evidence", "Endorsement test")
 CITING_FIELDS = ("Primary voice", "Key evidence")
@@ -85,11 +86,19 @@ def _topic_rows(lib: Library) -> tuple[tuple, ...]:
     )
 
 
+def _review_section(lib: Library) -> str:
+    rows = tuple((r.topic, r.last_tested.isoformat(), r.result, r.next_review.isoformat())
+                 for r in review_rows(lib.sessions))
+    if not rows:
+        return ""
+    return "\n## Review\n" + _table(("topic", "last tested", "result", "next review"), rows) + "\n"
+
+
 def render_index(lib: Library) -> str:
-    """Return ``index.md``: a Videos table and a Topics table, both sorted."""
+    """Return ``index.md``: Videos and Topics tables, plus a Review table once topics are tested."""
     videos = _table(("id", "title", "published", "topics", "sessions"), _video_rows(lib))
     topics = _table(("slug", "title", "aliases", "summary", "videos"), _topic_rows(lib))
-    return f"{INDEX_HEADER}\n## Videos\n{videos}\n\n## Topics\n{topics}\n"
+    return f"{INDEX_HEADER}\n## Videos\n{videos}\n\n## Topics\n{topics}\n{_review_section(lib)}"
 
 
 # ---------- viewpoint parsing ----------
@@ -223,4 +232,5 @@ def check_library(lib: Library) -> tuple[str, ...]:
         + _duplicate_name_warnings(lib)
         + _topic_warnings(lib)
         + _session_warnings(lib)
+        + review_warnings(lib, frozenset(topic_slug(t) for t in lib.topics))
     )

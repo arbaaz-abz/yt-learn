@@ -235,3 +235,32 @@ def test_outlet_problems_are_library_warnings(valid_library):
 def test_missing_source_cited_in_outlet_note(valid_library):
     write_outlet(valid_library, evidence="[ghost-org-x]")
     assert warnings(valid_library) == ("outlets/example-com.md: cites missing source [ghost-org-x]",)
+
+
+def write_test_session(lib, name="2026-11-01-1000-quiz", **results):
+    meta = {"question": "Test", "mode": "test", "summary": "s", "date": "2026-11-01", "topics": ["faith"],
+            **results}
+    return write_doc(lib / "videos" / VID / "sessions" / f"{name}.md", meta, "## Question\nTest\n")
+
+
+def test_index_has_review_table_from_test_sessions(isolated_library):
+    write_video(isolated_library, VID)
+    write_topic(isolated_library)
+    write_test_session(isolated_library, shaky=["faith"])
+    text = render_index(load_library(isolated_library))
+    assert "## Review\n| topic | last tested | result | next review |" in text
+    assert "| faith | 2026-11-01 | shaky | 2026-11-02 |" in text
+
+
+def test_index_has_no_review_section_without_test_results(isolated_library):
+    write_video(isolated_library, VID)
+    write_test_session(isolated_library)
+    assert "## Review" not in render_index(load_library(isolated_library))
+
+
+def test_review_warnings_are_library_warnings(isolated_library):
+    write_video(isolated_library, VID)
+    write_topic(isolated_library)
+    write_test_session(isolated_library, solid=["faith", "ghost"])
+    assert f"videos/{VID}/sessions/2026-11-01-1000-quiz.md: 'ghost' in solid is not a topic page" in \
+        check_library(load_library(isolated_library))

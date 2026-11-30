@@ -190,11 +190,14 @@ mode: understand | debate | test
 summary: <2–3 lines: what was asked, answered, and left open>
 date: YYYY-MM-DD
 topics: [topic-slug, ...]
+solid: [topic-slug, ...]   # mode: test only — topics the user answered well
+shaky: [topic-slug, ...]   # mode: test only — topics they got wrong or partly wrong
 ```
 
 Body: the question; the user's restated stance (if any); the answer;
 cited sources; the counter-perspective given; cruxes; gaps admitted; open
-questions. In `test` mode also: topics solid / shaky.
+questions. In `test` mode also: topics solid / shaky, as in the front matter.
+Every `solid` / `shaky` slug must be a file in `topics/`.
 
 - A `mode: debate` session **must** contain a section headed
   `## Where the disagreement really lies` listing the cruxes, each tagged
@@ -203,7 +206,10 @@ questions. In `test` mode also: topics solid / shaky.
 ## `index.md` (generated)
 
 Videos table (id, title, date, topics derived from topic pages, number of
-sessions) and Topics table (slug, title, aliases, summary, videos). Read it
+sessions) and Topics table (slug, title, aliases, summary, videos). Once a
+topic has been tested, a Review table follows (topic, last tested, result,
+next review): shaky → next day, solid → 7 days, solid twice running → 30 days.
+A topic is due when its next review date is today or earlier. Read it
 first to find existing knowledge before you research again.
 
 ## After every edit

@@ -1,8 +1,8 @@
 ---
 name: learn
-description: Tutor the user on a saved or new YouTube video. Fetches the transcript with `ytt`, researches missing context with web-search subagents into a shared local knowledge base, and explains it. For debatable questions it researches every major side and acts as a fair, skeptical tutor. Use when the user runs /learn with a YouTube URL, a video ID, title words, nothing (to list videos), or --test <video>.
+description: Tutor the user on a saved or new YouTube video. Fetches the transcript with `ytt`, researches missing context with web-search subagents into a shared local knowledge base, and explains it. For debatable questions it researches every major side and acts as a fair, skeptical tutor. Use when the user runs /learn with a YouTube URL, a video ID, title words, nothing (to list videos and due reviews), --test <video>, or --test alone (review due topics).
 disable-model-invocation: true
-argument-hint: "<url | title words | --test <video>>"
+argument-hint: "<url | title words | --test [video]>"
 ---
 
 # /learn — learn from a YouTube video
@@ -64,10 +64,13 @@ so later sessions and other agents can reuse it.
 Read `$ARGUMENTS`:
 
 - **Empty** → read `<LIBRARY>/index.md` and show its Videos table (or say
-  the library is empty and ask for a YouTube URL). Ask which video to open.
-  Stop until the user answers.
+  the library is empty and ask for a YouTube URL). If its Review table has
+  topics due (next review today or earlier; get today from `date +%F`),
+  add one line: `Due for review: <topic> (<result>, tested <N> days ago) · …`,
+  shaky first. Ask which video to open. Stop until the user answers.
 - **Starts with `--test`** → resolve the rest as below, then run
-  **Test mode** (end of this file) instead of Steps 3–10.
+  **Test mode** (end of this file) instead of Steps 3–10. With nothing after
+  `--test`, run **Review mode** instead (end of this file).
 - **A URL** (contains `youtube.com/` or `youtu.be/`) → first run
   `ytt find "<url>"`. If it finds the video, use the saved copy and do not
   fetch. This holds even if the copy was cut with `--until`: say how far it
@@ -109,6 +112,14 @@ The video ID is the folder name in `videos/<id>/transcript.md`.
 6. **On resume** (sessions exist): say in 2–4 lines what earlier sessions
    covered and which topic pages already exist. Do not fetch again. Do not
    research covered topics again.
+7. **Recall first.** If a topic of this video is due in the index's Review
+   table (next review today or earlier), start with **one** recall question
+   on it, before any recap: shaky topics first, then the oldest. For example:
+   "Last time dominionism was shaky. In two sentences: what is it, and where
+   does the speaker lean on it?" Say the user may skip it. If they answer,
+   say what was right, wrong or missing, citing `[ts]` and `[slug]`, and
+   save the result as a `mode: test` session (Test mode's save rules). Then
+   go on. Never ask more than one recall question here.
 
 ## Step 3 — Orient
 
@@ -330,6 +341,7 @@ that cites a source, follow-ups included:
    `test`), `summary` (2–3 lines), `date`, `topics`. Body sections, as
    headings: Question, Stance (debate only, if the user gave one), Answer,
    Sources cited, Counter-perspective (debate only), Gaps, Open questions.
+   A `mode: test` session also has `solid` and `shaky` (see Test mode).
    A `mode: debate` file **must** contain a
    `## Where the disagreement really lies` section with the tagged cruxes.
 2. File lasting insights back into the topic pages: new facts, clarified
@@ -350,13 +362,36 @@ An opt-in Socratic check of what the user learned from the video.
 - Ask **one question at a time**, then wait. Ask 5–8 questions in total.
   Cover the key claims, the context topics and, where relevant, the cruxes.
 - After each answer, say plainly what was right, wrong or missing, and cite
-  `[ts]` or `[slug]`. Then play devil's advocate **even when the user is
-  right**: give the strongest objection, and ask them to answer it.
+  `[ts]` or `[slug]`. **Record the verdict now** (solid: right and complete;
+  shaky: wrong, partly wrong or missing a key point), before the next turn,
+  so the objection cannot blur it. Then play devil's advocate **even when
+  the user is right**: give the strongest objection, and ask them to answer
+  it.
 - No flattery and no hints in advance. Do not give the answer before the
   user has tried.
 - Do not research unless the user asks.
-- Save a session file with `mode: test`, plus `## Topics solid` and
-  `## Topics shaky` sections. Then run `ytt index` (0 warnings).
+- Save a session file with `mode: test`. In the front matter, list the
+  topic slugs in `solid: [...]` and `shaky: [...]` (only existing topic
+  pages; a topic with any shaky answer goes in `shaky` only). In the body,
+  add `## Topics solid` and `## Topics shaky` sections that say why. Then
+  run `ytt index` (0 warnings). The index then schedules each topic's next
+  review.
+
+## Review mode (`--test` with no video)
+
+A short review across the whole library.
+
+- Read `<LIBRARY>/index.md`. Take the topics due in the Review table (next
+  review today or earlier; `date +%F` gives today), shaky first, then the
+  oldest. If none is due, say when the next one is due and stop.
+- Ask **5** questions (fewer if fewer are due), one at a time, one per
+  topic. Before each, read that topic page and the transcript passages it
+  cites, so you can cite `[ts]` and `[slug]`.
+- Judge and record each answer as in Test mode. No research unless asked.
+- Save one `mode: test` session per video involved, under that video's
+  `sessions/` (for a topic in several videos, use the first in its
+  `videos` list), with `solid` / `shaky` as in Test mode. Run `ytt index`
+  (0 warnings).
 
 ## Credits
 
