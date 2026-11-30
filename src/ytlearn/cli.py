@@ -13,6 +13,7 @@ from ytlearn.index import check_library, render_index
 from ytlearn.library import find_videos, load_library, video_id_of
 from ytlearn.pagefetch import fetch_page_text
 from ytlearn.quotecheck import FAILED, UNREACHABLE, VERIFIED, SourceCheck, unreachable_sources, verify_sources
+from ytlearn.review import due_lines, review_rows
 from ytlearn.storage import AGENTS_BACKUP, agents_is_current, ensure_library, update_agents, write_atomic
 from ytlearn.timefmt import parse_ts
 from ytlearn.whisper import ENGINES
@@ -59,14 +60,22 @@ def _cmd_find(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _today() -> date:
+    return date.today()
+
+
 def _cmd_index(args: argparse.Namespace) -> int:
     root = library_root()
     warnings = rebuild_index(root)
     for warning in warnings:
         print(f"warning: {warning}")
-    unreadable = unreachable_sources(load_library(root))
+    lib = load_library(root)
+    unreadable = unreachable_sources(lib)
     if unreadable:
         print(f"note: page unreadable, quotes not machine-checked: {', '.join(unreadable)}")
+    due = due_lines(review_rows(lib.sessions), _today())
+    if due:
+        print(f"due for review: {' · '.join(due)}")
     print(_warning_count(len(warnings)))
     return EXIT_OK
 

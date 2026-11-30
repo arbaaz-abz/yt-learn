@@ -123,3 +123,12 @@ def test_quotes_hash_changes_when_ellipsis_is_added_or_removed():
     plain = (Claim("x", ("one two three four five six",)),)
     elided = (Claim("x", ("one two three ... four five six",)),)
     assert quotes_hash("https://a.org", plain) != quotes_hash("https://a.org", elided)
+
+
+def test_page_with_bracketed_letters_matches_quote_copied_from_it():
+    from ytlearn.pagefetch import html_to_text
+    page = normalize(html_to_text("<p>The judge wrote that [t]he court held that the statute applies. "
+                                  "Then [I] said it was done, as noted[a].</p>"))
+    assert find_quote("[t]he court held that the statute applies", page)
+    assert find_quote("the court held that the statute applies", page)
+    assert find_quote("[I] said it was done, as noted", page)

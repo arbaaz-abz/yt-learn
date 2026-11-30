@@ -25,8 +25,12 @@ _SECTION_RE = re.compile(rf"^## {CLAIMS_HEADING}\s*$", re.IGNORECASE | re.MULTIL
 _NEXT_SECTION_RE = re.compile(r"^## ", re.MULTILINE)
 _ELLIPSIS_RE = re.compile(r"\[\s*(?:\.\.\.|…)\s*\]|\.\.\.|…")
 _NON_WORD_RE = re.compile(r"[\W_]+")
-# Editorial brackets around letters, as in "[t]he" or "[I]": keep the letters, drop the brackets.
-_EDITORIAL_RE = re.compile(r"\[([^\W\d_]+)\]")
+# One bracketed letter joined to the next word, as in "[t]he": an editorial change; keep the letter.
+_ATTACHED_LETTER_RE = re.compile(r"\[([^\W\d_])\](?=[^\W\d_])")
+# Any other single bracketed letter ("[I] said", "noted[a].") is dropped, as the page drops footnote marks.
+_LONE_LETTER_RE = re.compile(r"\[[^\W\d_]\]")
+# Bracketed words, as in "[the court]": keep the words, drop the brackets.
+_EDITORIAL_RE = re.compile(r"\[([^\W\d_]+(?: [^\W\d_]+)*)\]")
 FRAGMENT_SEPARATOR = " ... "
 _QUOTE_MARKS = "\"“”"
 
@@ -75,8 +79,14 @@ def normalize(text: str) -> str:
     return _NON_WORD_RE.sub(" ", folded).strip()
 
 
+def unwrap_attached_letters(text: str) -> str:
+    """``[t]he`` → ``the``. Shared by page and quote, so both read it the same way."""
+    return _ATTACHED_LETTER_RE.sub(r"\1", text)
+
+
 def _fragments(quote: str) -> tuple[str, ...]:
-    unbracketed = _EDITORIAL_RE.sub(r"\1", quote)
+    marks_handled = _LONE_LETTER_RE.sub(" ", unwrap_attached_letters(quote))
+    unbracketed = _EDITORIAL_RE.sub(r"\1", marks_handled)
     parts = (normalize(part) for part in _ELLIPSIS_RE.split(unbracketed))
     return tuple(part for part in parts if part)
 

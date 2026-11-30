@@ -203,3 +203,16 @@ def test_hand_written_check_status_counts_as_not_checked(isolated_library):
     checked(isolated_library, quote_check="manual")
     assert quote_warnings(load_library(isolated_library)) == (
         "sources/example-org-page.md: quotes not checked; run `ytt verify example-org-page`",)
+
+
+def test_results_before_an_interrupted_fetch_are_kept(isolated_library):
+    first = source(isolated_library, "first-org-a", url=f"{URL}/a")
+    source(isolated_library, "second-org-b", url=f"{URL}/b")
+
+    def fetch(url):
+        if url.endswith("/b"):
+            raise KeyboardInterrupt
+        return PAGE
+    with pytest.raises(KeyboardInterrupt):
+        verify_sources(load_library(isolated_library), (), False, fetch, TODAY)
+    assert split_front_matter(first.read_text())[0]["quote_check"] == "verified"

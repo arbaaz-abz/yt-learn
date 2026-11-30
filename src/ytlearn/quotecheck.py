@@ -129,11 +129,13 @@ def verify_sources(lib: Library, slugs: tuple[str, ...], check_all: bool,
     docs = _select(lib, slugs, check_all, today)
     if not docs:
         return ()
+    checks = []
     with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_FETCHES, len(docs))) as pool:
-        checks = tuple(pool.map(lambda doc: check_source(doc, fetch), docs))
-    for doc, check in zip(docs, checks, strict=True):
-        _record(doc, check, today)
-    return checks
+        # Record each result as it arrives (in order), so a run stopped part-way keeps what it checked.
+        for doc, check in zip(docs, pool.map(lambda d: check_source(d, fetch), docs), strict=True):
+            _record(doc, check, today)
+            checks.append(check)
+    return tuple(checks)
 
 
 # ---------- library warnings (used by ``ytt index``) ----------

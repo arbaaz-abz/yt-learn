@@ -242,3 +242,16 @@ def test_sigterm_exits_through_cleanup_handlers():
             signal.raise_signal(signal.SIGTERM)
     finally:
         signal.signal(signal.SIGTERM, previous)
+
+
+def test_index_prints_topics_due_today(isolated_library, capsys, monkeypatch):
+    write_video(isolated_library, VID)
+    write_doc(isolated_library / "topics" / "faith.md",
+              {"title": "Faith", "aliases": [], "summary": "s", "updated": "2026-11-01", "related": [],
+               "videos": [VID]}, "## Definition and scope\nx\n## Viewpoints\n## Sources\n")
+    write_doc(isolated_library / "videos" / VID / "sessions" / "2026-11-01-1000-quiz.md",
+              {"question": "q", "mode": "test", "summary": "s", "date": "2026-11-01", "topics": ["faith"],
+               "shaky": ["faith"]}, "## Question\nq\n")
+    monkeypatch.setattr(cli, "_today", lambda: __import__("datetime").date(2026, 11, 30))
+    cli.main(["index"])
+    assert "due for review: faith (shaky, tested 29 days ago)" in capsys.readouterr().out

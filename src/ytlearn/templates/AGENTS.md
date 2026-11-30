@@ -208,8 +208,8 @@ Every `solid` / `shaky` slug must be a file in `topics/`.
 Videos table (id, title, date, topics derived from topic pages, number of
 sessions) and Topics table (slug, title, aliases, summary, videos). Once a
 topic has been tested, a Review table follows (topic, last tested, result,
-next review): shaky → next day, solid → 7 days, solid twice running → 30 days.
-A topic is due when its next review date is today or earlier. Read it
+next review): shaky → next day, solid → 7 days, solid again at least 7 days
+after an earlier solid → 30 days. `ytt index` prints the topics due today. Read it
 first to find existing knowledge before you research again.
 
 ## After every edit

@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 
 from helpers import write_doc
 from ytlearn.library import load_library
-from ytlearn.review import ReviewRow, review_rows, review_warnings
+from ytlearn.review import ReviewRow, due_lines, review_rows, review_warnings
 
 VID, OTHER = "dQw4w9WgXcQ", "LXvv6CbGg8A"
 
@@ -69,8 +69,8 @@ def test_same_day_later_file_wins(isolated_library):
 
 def test_results_merge_across_videos(isolated_library):
     write_session(isolated_library, "2026-11-01-1000-a", "2026-11-01", solid=["faith"])
-    write_session(isolated_library, "2026-11-05-1000-b", "2026-11-05", vid=OTHER, solid=["faith"])
-    assert row_for(isolated_library, "faith").next_review == date(2026, 12, 5)
+    write_session(isolated_library, "2026-11-08-1000-b", "2026-11-08", vid=OTHER, solid=["faith"])
+    assert row_for(isolated_library, "faith").next_review == date(2026, 12, 8)
 
 
 def test_rows_are_sorted_by_next_review_then_topic(isolated_library):
@@ -93,3 +93,36 @@ def test_warnings_for_unknown_topic_and_bad_date(isolated_library):
         f"videos/{VID}/sessions/2026-11-01-1100-b.md: test session needs a date (YYYY-MM-DD) to schedule review",
     )
     assert [r.topic for r in rows(isolated_library)] == ["ghost"]
+
+
+def test_two_solids_close_together_stay_at_7_days(isolated_library):
+    write_session(isolated_library, "2026-11-01-1000-a", "2026-11-01", shaky=["faith"])
+    write_session(isolated_library, "2026-11-02-1000-b", "2026-11-02", solid=["faith"])
+    write_session(isolated_library, "2026-11-02-1100-c", "2026-11-02", solid=["faith"])
+    assert row_for(isolated_library, "faith").next_review == date(2026, 11, 9)
+
+
+def test_solid_run_spanning_7_days_earns_30(isolated_library):
+    write_session(isolated_library, "2026-11-01-1000-a", "2026-11-01", solid=["faith"])
+    write_session(isolated_library, "2026-11-03-1000-b", "2026-11-03", solid=["faith"])
+    write_session(isolated_library, "2026-11-08-1000-c", "2026-11-08", solid=["faith"])
+    assert row_for(isolated_library, "faith").next_review == date(2026, 12, 8)
+
+
+def test_date_with_time_is_read_as_its_day(isolated_library):
+    write_session(isolated_library, "2026-11-01-1000-a", datetime(2026, 11, 1, 10, 0), solid=["faith"])
+    write_session(isolated_library, "2026-11-02-1000-b", date(2026, 11, 2), shaky=["hope"])
+    assert {r.topic: r.last_tested for r in rows(isolated_library)} == \
+        {"faith": date(2026, 11, 1), "hope": date(2026, 11, 2)}
+
+
+def test_due_lines_list_due_topics_shaky_first_with_age():
+    table = (ReviewRow("zeal", date(2026, 11, 1), "solid", date(2026, 11, 8)),
+             ReviewRow("faith", date(2026, 11, 20), "shaky", date(2026, 11, 21)),
+             ReviewRow("hope", date(2026, 11, 29), "shaky", date(2026, 11, 30)),
+             ReviewRow("later", date(2026, 11, 29), "solid", date(2026, 12, 6)))
+    assert due_lines(table, date(2026, 11, 30)) == (
+        "faith (shaky, tested 10 days ago)",
+        "hope (shaky, tested 1 day ago)",
+        "zeal (solid, tested 29 days ago)",
+    )

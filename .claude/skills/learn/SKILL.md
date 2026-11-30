@@ -64,10 +64,9 @@ so later sessions and other agents can reuse it.
 Read `$ARGUMENTS`:
 
 - **Empty** → read `<LIBRARY>/index.md` and show its Videos table (or say
-  the library is empty and ask for a YouTube URL). If its Review table has
-  topics due (next review today or earlier; get today from `date +%F`),
-  add one line: `Due for review: <topic> (<result>, tested <N> days ago) · …`,
-  shaky first. Ask which video to open. Stop until the user answers.
+  the library is empty and ask for a YouTube URL). Run `ytt index`; if it
+  prints a `due for review:` line, show that line as it is (do not work out
+  dates yourself). Ask which video to open. Stop until the user answers.
 - **Starts with `--test`** → resolve the rest as below, then run
   **Test mode** (end of this file) instead of Steps 3–10. With nothing after
   `--test`, run **Review mode** instead (end of this file).
@@ -112,9 +111,10 @@ The video ID is the folder name in `videos/<id>/transcript.md`.
 6. **On resume** (sessions exist): say in 2–4 lines what earlier sessions
    covered and which topic pages already exist. Do not fetch again. Do not
    research covered topics again.
-7. **Recall first.** If a topic of this video is due in the index's Review
-   table (next review today or earlier), start with **one** recall question
-   on it, before any recap: shaky topics first, then the oldest. For example:
+7. **Recall first** (not in Test mode or Review mode, which test anyway).
+   Run `ytt index`. If its `due for review:` line names a topic of this
+   video, start with **one** recall question on the first such topic, before
+   any recap. For example:
    "Last time dominionism was shaky. In two sentences: what is it, and where
    does the speaker lean on it?" Say the user may skip it. If they answer,
    say what was right, wrong or missing, citing `[ts]` and `[slug]`, and
@@ -358,7 +358,7 @@ question repeats Steps 5–10 and gets its own session file.
 An opt-in Socratic check of what the user learned from the video.
 
 - Load the video as in Step 2, including past session summaries and topic
-  pages.
+  pages, but skip Step 2.7 (the recall question): this test covers it.
 - Ask **one question at a time**, then wait. Ask 5–8 questions in total.
   Cover the key claims, the context topics and, where relevant, the cruxes.
 - After each answer, say plainly what was right, wrong or missing, and cite
@@ -381,12 +381,14 @@ An opt-in Socratic check of what the user learned from the video.
 
 A short review across the whole library.
 
-- Read `<LIBRARY>/index.md`. Take the topics due in the Review table (next
-  review today or earlier; `date +%F` gives today), shaky first, then the
-  oldest. If none is due, say when the next one is due and stop.
+- Run `ytt index`. Its `due for review:` line lists the due topics in
+  order (shaky first, then the oldest). If there is no such line, say when
+  the next one is due (the earliest date in `index.md`'s Review table) and
+  stop.
 - Ask **5** questions (fewer if fewer are due), one at a time, one per
-  topic. Before each, read that topic page and the transcript passages it
-  cites, so you can cite `[ts]` and `[slug]`.
+  topic. Before each, read that topic page (it cites `[slug]` sources) and
+  grep the transcripts of the videos it lists for the topic's title and
+  aliases, so you can also cite `[ts]`.
 - Judge and record each answer as in Test mode. No research unless asked.
 - Save one `mode: test` session per video involved, under that video's
   `sessions/` (for a topic in several videos, use the first in its

@@ -11,6 +11,8 @@ from urllib.request import Request, urlopen
 
 import truststore
 
+from ytlearn.quotes import unwrap_attached_letters
+
 FETCH_TIMEOUT_SECONDS = 20
 MAX_PAGE_BYTES = 5_000_000
 MIN_PAGE_WORDS = 50
@@ -88,7 +90,7 @@ class _TextExtractor(HTMLParser):
 
 
 def _tidy(text: str) -> str:
-    without_notes = _FOOTNOTE_RE.sub("", text)
+    without_notes = _FOOTNOTE_RE.sub("", unwrap_attached_letters(text))
     return _SPACE_BEFORE_PUNCT_RE.sub(r"\1", _SPACE_RE.sub(" ", without_notes)).strip()
 
 

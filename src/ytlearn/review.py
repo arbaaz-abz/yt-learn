@@ -4,14 +4,16 @@ A test session lists topics in ``solid`` and ``shaky``. Per topic, results are
 taken in date order (file name breaks ties) across every video:
 
 - latest shaky → due the next day;
-- latest solid after anything else (or first) → due in 7 days;
-- latest two solid in a row → due in 30 days.
+- latest solid → due in 7 days;
+- latest solid, in a run of solids that started at least 7 days earlier
+  (so it held across a gap) → due in 30 days.
 
 A topic in both lists of one session counts as shaky.
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from itertools import takewhile
 
 from ytlearn.library import Doc, Library, relative
 
@@ -52,6 +54,8 @@ def _has_results(doc: Doc) -> bool:
 
 
 def _date(value) -> date | None:
+    if isinstance(value, datetime):  # YAML reads "2026-11-08 10:00:00" as a datetime
+        return value.date()
     if isinstance(value, date):
         return value
     try:
@@ -70,15 +74,18 @@ def _events(doc: Doc) -> tuple[_Event, ...]:
                  for result, topics in ((SHAKY, shaky), (SOLID, solid)) for topic in dict.fromkeys(topics))
 
 
-def _interval(results: tuple[str, ...]) -> int:
-    if results[-1] == SHAKY:
+def _interval(events: tuple[_Event, ...]) -> int:
+    last = events[-1]
+    if last.result == SHAKY:
         return SHAKY_DAYS
-    return SOLID_AGAIN_DAYS if results[-2:] == (SOLID, SOLID) else SOLID_DAYS
+    run = tuple(takewhile(lambda e: e.result == SOLID, reversed(events)))
+    held = any((last.when - e.when).days >= SOLID_DAYS for e in run[1:])
+    return SOLID_AGAIN_DAYS if held else SOLID_DAYS
 
 
 def _row(topic: str, events: tuple[_Event, ...]) -> ReviewRow:
     last = events[-1]
-    days = _interval(tuple(e.result for e in events))
+    days = _interval(events)
     return ReviewRow(topic, last.when, last.result, last.when + timedelta(days=days))
 
 
@@ -89,6 +96,19 @@ def review_rows(sessions: tuple[Doc, ...]) -> tuple[ReviewRow, ...]:
     topics = dict.fromkeys(e.topic for e in events)
     rows = (_row(t, tuple(e for e in events if e.topic == t)) for t in topics)
     return tuple(sorted(rows, key=lambda r: (r.next_review, r.topic)))
+
+
+def _ago(days: int) -> str:
+    if days == 0:
+        return "today"
+    return "1 day ago" if days == 1 else f"{days} days ago"
+
+
+def due_lines(rows: tuple[ReviewRow, ...], today: date) -> tuple[str, ...]:
+    """``"<topic> (<result>, tested <N> days ago)"`` for topics due by ``today``, shaky first, oldest first."""
+    due = sorted((r for r in rows if r.next_review <= today),
+                 key=lambda r: (r.result != SHAKY, r.last_tested, r.topic))
+    return tuple(f"{r.topic} ({r.result}, tested {_ago((today - r.last_tested).days)})" for r in due)
 
 
 def _session_warnings(root, doc: Doc, topic_slugs: frozenset[str]) -> tuple[str, ...]:
