@@ -68,8 +68,11 @@ Read `$ARGUMENTS`:
   Stop until the user answers.
 - **Starts with `--test`** → resolve the rest as below, then run
   **Test mode** (end of this file) instead of Steps 3–10.
-- **A URL** (contains `youtube.com/` or `youtu.be/`) → run
-  `ytt fetch "<url>"` in the background (no timeout) and wait for it to
+- **A URL** (contains `youtube.com/` or `youtu.be/`) → first run
+  `ytt find "<url>"`. If it finds the video, use the saved copy and do not
+  fetch. This holds even if the copy was cut with `--until`: say how far it
+  goes, and fetch the rest only if the user asks (`ytt fetch "<url>"`).
+  Otherwise run `ytt fetch "<url>"` in the background (no timeout) and wait for it to
   finish; a long video plus the first model download can take more than 10
   minutes. Unless the video has manual captions, it transcribes locally
   (Parakeet), so tell the user this may take a few minutes. It prints the

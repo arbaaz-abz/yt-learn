@@ -154,8 +154,15 @@ def test_header_charset_wins_over_meta(monkeypatch):
     assert "caf\u00e9" in fetch_page_text("https://a.org/x")
 
 
-def test_bare_numeric_superscripts_are_dropped():
-    assert html_to_text("<p>was signed<sup>12</sup> in 1797<sup>3, 4</sup>.</p>") == "was signed in 1797."
+def test_linked_numeric_superscripts_are_dropped():
+    html = ('<p>was signed<sup><a href="#fn12">12</a></sup> in 1797'
+            '<a href="#fn3"><sup>3, 4</sup></a>.</p>')
+    assert html_to_text(html) == "was signed in 1797."
+
+
+def test_unlinked_numeric_superscripts_are_exponents_and_kept():
+    assert html_to_text("<p>an area of 5 km<sup>2</sup> and 10<sup>6</sup> people</p>") == \
+        "an area of 5 km2 and 106 people"
 
 
 def test_non_numeric_superscripts_are_kept():

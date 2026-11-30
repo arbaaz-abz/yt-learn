@@ -44,16 +44,23 @@ class _TextExtractor(HTMLParser):
         self.parts: list[str] = []
         self.hidden_depth = 0
         self.sup: list[str] | None = None  # text inside <sup>, held until </sup>
+        self.sup_linked = False  # the <sup> holds a link or sits inside one
+        self.link_depth = 0
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        if tag == "a":
+            self.link_depth += 1
+            self.sup_linked = self.sup_linked or self.sup is not None
         if tag == "sup":
-            self.sup = []
+            self.sup, self.sup_linked = [], self.link_depth > 0
         elif tag in HIDDEN_TAGS:
             self.hidden_depth += 1
         elif tag in BLOCK_TAGS:
             self.parts.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self.link_depth = max(0, self.link_depth - 1)
         if tag == "sup":
             self._end_sup()
         elif tag in HIDDEN_TAGS:
@@ -67,10 +74,11 @@ class _TextExtractor(HTMLParser):
         (self.parts if self.sup is None else self.sup).append(data)
 
     def _end_sup(self) -> None:
-        """Drop footnote numbers like ``<sup>12</sup>``; keep other superscripts (``1<sup>st</sup>``)."""
+        """Drop linked footnote numbers (``<sup><a>12</a></sup>``); keep exponents and ``1<sup>st</sup>``."""
         text = "".join(self.sup or ())
-        self.sup = None
-        if not _NOTE_NUMBERS_RE.fullmatch(text):
+        is_footnote = self.sup_linked and _NOTE_NUMBERS_RE.fullmatch(text)
+        self.sup, self.sup_linked = None, False
+        if not is_footnote:
             self.parts.append(text)
 
     def close(self) -> None:
