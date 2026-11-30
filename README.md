@@ -77,8 +77,24 @@ ytt fetch <url-or-id> --engine whisper   # use Whisper instead of Parakeet
 ytt fetch <url-or-id> --until 30:00      # only the first 30 minutes (audio is cut locally before transcribing)
 ytt find <id | url | title words>        # every word must appear in the title
 ytt index                                # rebuild index.md and print library warnings
+ytt verify                               # check new or changed source quotes against their pages
+ytt verify <slug> ... | --all            # check named sources, or every source again
 ytt init                                 # create the library and AGENTS.md
+ytt init --update                        # replace an out-of-date AGENTS.md (old copy: AGENTS.md.bak)
 ```
+
+### Quote checks
+
+Every claim in a source note carries a verbatim quote from the source's
+page. `ytt verify` downloads each page (HTML or plain text) and checks that
+every quote is really on it. Case, punctuation and typography may differ,
+but the words may not, and `...` may skip only a few words. The result is
+stored in the note (`quote_check`, with a fingerprint of the URL and
+quotes), and `ytt index` warns about claims without quotes, quotes that
+failed, and quotes edited since their last check. Pages it cannot read
+(blocked, PDF, built by JavaScript) are listed as `unreachable`; `/learn`
+then checks those by hand. A separate subagent in `/learn` checks that each
+quote actually supports the statement that cites it.
 
 Source order: manual English captions alone → otherwise the local engine
 writes `transcript.md`, and YouTube's auto-captions (if any) are saved as
@@ -115,6 +131,7 @@ library/
   videos/<id>/sessions/YYYY-MM-DD-HHMM-<slug>.md
   topics/<slug>.md
   sources/<slug>.md
+  outlets/<slug>.md  # internal: who owns and funds a domain, and its leaning
 ```
 
 ## Development
@@ -122,5 +139,5 @@ library/
 ```sh
 uv sync
 uv run pytest                              # unit tests + coverage, offline
-uv run pytest -m network -o addopts=""     # integration tests (hit YouTube, download models)
+uv run pytest -m network -o addopts=""     # integration tests (hit YouTube and the web, download models)
 ```

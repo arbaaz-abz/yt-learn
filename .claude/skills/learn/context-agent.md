@@ -30,6 +30,14 @@ a short, well-sourced finding over a long, thin one.
   statements, organisations' own pages), and established journalism.
 - Open and read a page before you cite it. Never cite a page from its
   search snippet alone. Check its date.
+- **Quote, never paraphrase, in source records.** For each claim you cite,
+  copy the passage that states it **word for word** from the page you
+  opened: one or two full sentences, at least 4 words. When you use
+  WebFetch, ask it to return the exact sentences verbatim, not a summary.
+  Use `...` only to skip a few words inside the passage. Never quote from a
+  search snippet, a summary or memory. A script checks every quote against
+  the live page; a quote that is not there gets the claim deleted.
+- If no passage on the page states the claim, do not cite that page for it.
 - Cite each claim to the source that directly supports it.
 - **Budget:** about 5–10 searches; hard cap 20. Stop when the question is
   answered.
@@ -64,7 +72,8 @@ Mark these wherever they apply, in findings and in source records:
 - type: primary | academic | journalism | advocacy | opinion
 - leaning: <stated or evident leaning, or "none evident">
 - claims used:
-  - <each specific claim from Findings this source supports>
+  - <each specific claim this source supports>
+    > <the exact words from the page that state it>
 - flags: <any flags above, or "none">
 
 ## Gaps

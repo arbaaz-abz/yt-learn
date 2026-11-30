@@ -51,6 +51,14 @@ evidence and arguments. Do not use the framing its critics use.
   survey data where relevant.
 - Open and read a page before you cite it. Never cite a page from its
   search snippet alone. Check its date.
+- **Quote, never paraphrase, in source records.** For each claim you cite,
+  copy the passage that states it **word for word** from the page you
+  opened: one or two full sentences, at least 4 words. When you use
+  WebFetch, ask it to return the exact sentences verbatim, not a summary.
+  Use `...` only to skip a few words inside the passage. Never quote from a
+  search snippet, a summary or memory. A script checks every quote against
+  the live page; a quote that is not there gets the claim deleted.
+- If no passage on the page states the claim, do not cite that page for it.
 - Use at least 2 distinct sources across Primary voice and Key evidence.
 - **Budget:** about 5–10 searches; hard cap 20.
 
@@ -90,6 +98,7 @@ Write each field's value on the same line as its label.
 - leaning: <stated or evident leaning, or "none evident">
 - claims used:
   - <each specific claim this source supports>
+    > <the exact words from the page that state it>
 - flags: <any flags, or "none">
 
 ## Gaps

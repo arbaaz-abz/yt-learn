@@ -20,8 +20,9 @@ so later sessions and other agents can reuse it.
    opinion, a value judgment or a contested claim as settled fact.
 2. **Cite or say you can't.** Tie claims to transcript timestamps (`[12:40]`)
    and source slugs (`[pewresearch-org-christian-nationalism]`). Cite a
-   source only where it directly supports the claim. If you have no source,
-   say "unsourced" or leave the claim out.
+   source only for a claim recorded, with a verbatim quote, in its note's
+   `## Claims used`, and say no more than that quote says. Never cite from
+   memory. If you have no source, say "unsourced" or leave the claim out.
 3. **No flattery.** Do not praise the user's question, insight or view
    ("great question", "you're absolutely right"). Do not soften a correction
    to please them.
@@ -36,6 +37,11 @@ so later sessions and other agents can reuse it.
    edit `transcript.md` or `index.md` by hand.
 7. **Subagents write no files.** Only you (the main agent) write to the
    library.
+8. **Outlet notes are internal.** `outlets/` records who funds a domain and
+   which way it leans. Use it to spot one-sided sourcing and to look for
+   the other sides. Never drop or down-rank a source for its outlet's
+   leaning or funding: hearing every side is the point. Do not show these
+   labels to the user unless they ask.
 
 ## Step 0 — Set up
 
@@ -43,7 +49,8 @@ so later sessions and other agents can reuse it.
    `<LIBRARY>` for the whole session. (It honours `$YTLEARN_LIBRARY`; the
    default is `~/Documents/YTTranscript/library`.) If `ytt` is not found,
    tell the user to install it (`uv tool install --editable .` in the
-   yt-learn repo) and stop.
+   yt-learn repo) and stop. If it says `AGENTS.md is out of date`, run
+   `ytt init --update` (it keeps the old copy as `AGENTS.md.bak`).
 2. Read `<LIBRARY>/AGENTS.md` once per session before you write anything.
 
 ## Step 1 — Resolve the video
@@ -185,21 +192,43 @@ relaunch it once; otherwise record the gap.
    syndicated copy). De-duplicate across agents **and** against existing
    notes (`grep -h '^url:' <LIBRARY>/sources/*.md`). Several outlets
    repeating one press release count as one source.
-2. **Reliability.** Assign `reliability` yourself, by SIFT lateral reading:
-   what *other* sources say about this outlet or author, not what it says
-   about itself. Do one quick search per unfamiliar outlet. Do not copy any
-   rating from an agent. Keep `leaning` separate from `reliability`.
-3. Write each new source to `sources/<slug>.md` (slug rule in AGENTS.md).
-   Add new claims to the `## Claims used` section of existing notes. Replace
-   the agents' `[S1]`-style labels with the real slugs everywhere.
-4. **Topics.** Before you create a topic, check slugs, titles and aliases
-   in `index.md`. Extend an existing page when one fits. In debate mode,
-   write each position under `## Viewpoints` with every field from
-   AGENTS.md, and put the cruxes under `## Open disputes`. Never remove a
-   viewpoint without recording why on the page.
-5. Add this video's ID to each relevant topic's `videos:` list and set
+2. **Outlets.** For each source, find the outlet note for its domain or a
+   parent domain (`grep -H '^domain:' <LIBRARY>/outlets/*.md`). If there
+   is none, read laterally about the outlet: who owns and funds it (state,
+   party, private, nonprofit …), its leaning, and its track record, from
+   what *others* say (its Wikipedia page, media-ownership or press-freedom
+   reports, other outlets). Write `outlets/<slug>.md` as AGENTS.md shows.
+   The `## Evidence` facts need quoted source notes like any other claim.
+   An outlet note is written once and reused by every later session.
+3. **Reliability.** Assign each source's `reliability` yourself. Start from
+   its outlet note's `reliability`, then adjust for this piece (its author,
+   or an opinion column on a news site). Do not copy any rating from an
+   agent. Keep `leaning` separate from `reliability`.
+4. Write each new source to `sources/<slug>.md` (slug rule in AGENTS.md).
+   Add new claims to the `## Claims used` section of existing notes. Copy
+   every claim's quotes from the agent's record **unchanged**. You may drop
+   a quote or a claim, but never reword a quote. Replace the agents'
+   `[S1]`-style labels with the real slugs everywhere.
+5. **Verify quotes.** Run `ytt verify`. It checks every new or changed
+   note against the live page.
+   - `FAILED`: open the page with WebFetch and ask for the exact sentences,
+     verbatim, on that point. If the page states the claim in other words,
+     replace the quote with those exact words and run `ytt verify` again.
+     If it does not, delete the claim and anything built on it (a finding,
+     a viewpoint's evidence). Delete a note left with no claims, and its
+     citations.
+   - `unreachable` (blocked, PDF, needs JavaScript): open the page with
+     WebFetch and ask for the exact passage. Keep the claim only if the
+     passage is there; otherwise delete it as above.
+6. **Topics.** Before you create a topic, check slugs, titles and aliases
+   in `index.md`. Extend an existing page when one fits. Write no more than
+   the cited quotes support. In debate mode, write each position under
+   `## Viewpoints` with every field from AGENTS.md, and put the cruxes
+   under `## Open disputes`. Never remove a viewpoint without recording why
+   on the page.
+7. Add this video's ID to each relevant topic's `videos:` list and set
    `updated:` to today.
-6. Run `ytt index`. Fix every warning and run it again until it prints
+8. Run `ytt index`. Fix every warning and run it again until it prints
    `0 warnings`.
 
 ## Step 8 — Balance check (Debate mode only; rule-based)
@@ -213,7 +242,10 @@ For **every** viewpoint, check:
 Across viewpoints, check that the sources are not lopsided in type,
 leaning or reliability. For example, one side cited only through advocacy
 pieces while the other gets academic work, or one side described only by
-its critics.
+its critics. Use the outlet notes too: a side, or a key fact, that rests
+only on outlets with one leaning, or on outlets funded by a party to the
+dispute (a state reporting on its own government), needs sources from
+other outlets as well. Add sources; never remove one for its outlet.
 
 You may run **one** targeted research round to fill gaps: relaunch the
 relevant viewpoint agent with a brief that names the gap. State any gap
@@ -249,6 +281,23 @@ In each judgment: give a confidence level (high / medium / low); keep
 values separate from facts; say what evidence would change the conclusion.
 Ground rules 3–5 apply in full, here and in all follow-up turns.
 
+**Check citations before you send the answer.** Do this for every answer
+that cites a source, follow-ups included:
+1. Draft the answer. Do not show it yet.
+2. List every statement that cites a source, in the draft and in topic
+   pages you added or changed this turn. Number them. For each, give: the
+   statement as written, its slug(s), and every quote under that source's
+   `## Claims used`.
+3. Launch one *citation-check* agent: paste the full contents of
+   `citation-check-agent.md` from this skill's directory, then the list
+   under `## Items`. Give it no transcript and no other context. Wait for
+   it to finish.
+4. Fix every `partial` (use its supported wording, or add a source that
+   covers the rest) and every `unsupported` (remove the statement or its
+   citation, or find a source that supports it and go back through
+   Step 7). Fix the topic pages the same way and run `ytt index`.
+5. Send the corrected answer.
+
 ## Step 10 — Save
 
 1. Write `<LIBRARY>/videos/<id>/sessions/YYYY-MM-DD-HHMM-<slug>.md`. Get
@@ -260,7 +309,7 @@ Ground rules 3–5 apply in full, here and in all follow-up turns.
    A `mode: debate` file **must** contain a
    `## Where the disagreement really lies` section with the tagged cruxes.
 2. File lasting insights back into the topic pages: new facts, clarified
-   definitions, new cruxes.
+   definitions, new cruxes. Use only wording that passed the citation check.
 3. Run `ytt index`. It must print `0 warnings`. If it does not, fix the
    files and run it again.
 4. Offer follow-ups: 2–3 next questions, and what to learn next.
