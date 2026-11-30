@@ -1,3 +1,5 @@
+from pathlib import Path
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -179,7 +181,23 @@ def test_download_audio_without_until_downloads_everything(fake_ydl, tmp_path):
     assert "download_ranges" not in fake_ydl.params
 
 
-def test_download_audio_until_downloads_only_the_start(fake_ydl, tmp_path):
-    download_audio(VID, tmp_path, until=1800.0)
-    ranges = fake_ydl.params["download_ranges"]({"duration": 6391}, None)
-    assert list(ranges) == [{"start_time": 0, "end_time": 1800.0}]
+def test_download_audio_until_downloads_normally_then_cuts_locally(fake_ydl, tmp_path, monkeypatch):
+    calls = []
+    def fake_run(cmd, check, capture_output):
+        calls.append(cmd)
+        Path(cmd[-1]).write_bytes(b"clip")
+    monkeypatch.setattr(whisper.subprocess, "run", fake_run)
+    path = download_audio(VID, tmp_path, until=1800.0)
+    assert "download_ranges" not in fake_ydl.params   # ranged downloads are throttled by YouTube
+    source = str(tmp_path / f"{VID}.webm")
+    assert calls == [["ffmpeg", "-y", "-loglevel", "error", "-i", source, "-t", "1800.0", "-c", "copy",
+                      str(path)]]
+    assert path.parent == tmp_path and path.suffix == ".webm" and path.read_bytes() == b"clip"
+
+
+def test_failed_cut_gives_readable_error(fake_ydl, tmp_path, monkeypatch):
+    def fake_run(cmd, check, capture_output):
+        raise subprocess.CalledProcessError(1, cmd, stderr=b"bad input")
+    monkeypatch.setattr(whisper.subprocess, "run", fake_run)
+    with pytest.raises(TranscriptionError, match="Could not cut the audio"):
+        download_audio(VID, tmp_path, until=1800.0)

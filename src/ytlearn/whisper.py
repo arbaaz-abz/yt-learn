@@ -4,6 +4,7 @@ Audio goes to a system temp dir (never the library) that is always deleted.
 MLX libraries are imported inside the default runners so tests don't load them.
 """
 
+import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -34,16 +35,32 @@ def _not_english(language: str, detector: str) -> NonEnglishError:
     )
 
 
+def cut_audio(source: Path, until: float) -> Path:
+    """Keep the first ``until`` seconds of ``source`` (stream copy, no re-encode)."""
+    target = source.with_name(f"clip-{source.name}")
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(source), "-t", str(until), "-c", "copy", str(target)]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True)
+    except (subprocess.CalledProcessError, OSError) as err:
+        detail = getattr(err, "stderr", b"") or b""
+        raise TranscriptionError(f"Could not cut the audio with ffmpeg: {detail.decode(errors='replace').strip() or err}") from err
+    return target
+
+
 def download_audio(video_id: str, dest: Path, until: float | None = None) -> Path:
-    """Download the best audio stream into ``dest`` (only up to ``until`` seconds if set)."""
-    ranges = {} if until is None else {"download_ranges": yt_dlp.utils.download_range_func(None, [(0, until)])}
-    params = ydl_params(format="bestaudio/best", outtmpl=str(dest / "%(id)s.%(ext)s"), **ranges)
+    """Download the best audio stream into ``dest``; with ``until``, cut it locally.
+
+    The whole stream is downloaded with yt-dlp's normal downloader because
+    YouTube throttles ranged (ffmpeg) downloads to a crawl.
+    """
+    params = ydl_params(format="bestaudio/best", outtmpl=str(dest / "%(id)s.%(ext)s"))
     try:
         with yt_dlp.YoutubeDL(params) as ydl:
             info = ydl.extract_info(WATCH_URL.format(video_id=video_id), download=True)
-            return Path(ydl.prepare_filename(info))
+            path = Path(ydl.prepare_filename(info))
     except yt_dlp.utils.DownloadError as err:
         raise download_error(video_id, err) from err
+    return path if until is None else cut_audio(path, until)
 
 
 def _run_local(video_id: str, engine: str, download: Downloader, run: Callable[[Path], T]) -> T:
