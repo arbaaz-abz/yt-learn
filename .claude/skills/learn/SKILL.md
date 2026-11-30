@@ -56,9 +56,9 @@ Read `$ARGUMENTS`:
 - **Starts with `--test`** → resolve the rest as below, then run
   **Test mode** (end of this file) instead of Steps 3–10.
 - **A URL** (contains `youtube.com/` or `youtu.be/`) → run
-  `ytt fetch "<url>"` with a 10-minute timeout. With no captions, it
-  transcribes locally, and the first run downloads a model, so tell the user
-  this may take a few minutes. It prints the transcript path. If it exits
+  `ytt fetch "<url>"` with a 10-minute timeout. Unless the video has manual
+  captions, it transcribes locally (Parakeet), and the first run downloads a
+  model, so tell the user this may take a few minutes. It prints the transcript path. If it exits
   non-zero, show its one-line message and stop.
 - **Anything else** (ID or title words) → run `ytt find <words>`:
   - one match → use it;
@@ -78,9 +78,14 @@ The video ID is the folder name in `videos/<id>/transcript.md`.
    `## Description` and `## Chapters` first.
 3. Past sessions: list `videos/<id>/sessions/`. For each file read **only
    its front matter** (`question`, `mode`, `summary`, `topics`), not the body.
-4. Topic pages: read every topic whose `videos` column in the index lists
+4. Cross-check file: if `videos/<id>/captions-auto.md` exists, do **not**
+   read it now. Open it only at a specific timestamp (grep for that `[ts]`
+   and read a few lines around it) when a transcript passage looks garbled or
+   a name or term matters to the answer. If the two versions disagree on
+   something that matters, tell the user both readings instead of guessing.
+5. Topic pages: read every topic whose `videos` column in the index lists
    this video ID.
-5. **On resume** (sessions exist): say in 2–4 lines what earlier sessions
+6. **On resume** (sessions exist): say in 2–4 lines what earlier sessions
    covered and which topic pages already exist. Do not fetch again. Do not
    research covered topics again.
 

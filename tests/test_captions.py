@@ -12,7 +12,7 @@ from youtube_transcript_api import (
     YouTubeDataUnparsable,
 )
 
-from ytlearn.captions import fetch_captions
+from ytlearn.captions import NO_CAPTIONS, fetch_captions
 from ytlearn.errors import NonEnglishError, VideoUnavailableError, YttError
 from ytlearn.models import Segment
 
@@ -61,25 +61,28 @@ def make(exc):
     return exc(VID)
 
 
-def test_prefers_manual_english_over_auto():
-    api = FakeApi([track("en", generated=True, text="auto"), track("en-GB", generated=False, text="manual")])
+def test_manual_english_returned_alone_without_fetching_auto():
+    auto = track("en", generated=True, text="auto", fetch_raises=AssertionError("auto fetched"))
+    api = FakeApi([auto, track("en-GB", generated=False, text="manual")])
     result = fetch_captions(VID, api)
-    assert result.source == "captions-manual" and result.segments[0].text == "manual"
+    assert result.auto is None
+    assert result.manual.source == "captions-manual" and result.manual.segments[0].text == "manual"
     assert api.calls == 1
 
 
-def test_uses_auto_english_when_no_manual():
-    assert fetch_captions(VID, FakeApi([track("en", True)])).source == "captions-auto"
+def test_auto_english_returned_as_auto_when_no_manual():
+    result = fetch_captions(VID, FakeApi([track("en", True)]))
+    assert result.manual is None and result.auto.source == "captions-auto"
 
 
 def test_segments_keep_start_and_raw_text():
     result = fetch_captions(VID, FakeApi([track("en", False, text="a &amp; b")]))
-    assert result.segments == (Segment(1.0, "a &amp; b"),)
+    assert result.manual.segments == (Segment(1.0, "a &amp; b"),)
 
 
 def test_english_manual_wins_over_non_english_generated():
     api = FakeApi([track("de", True), track("en", False, text="manual")])
-    assert fetch_captions(VID, api).source == "captions-manual"
+    assert fetch_captions(VID, api).manual.source == "captions-manual"
 
 
 def test_non_english_generated_track_raises():
@@ -87,23 +90,24 @@ def test_non_english_generated_track_raises():
         fetch_captions(VID, FakeApi([track("de", True), track("fr", False)]))
 
 
-def test_only_manual_non_english_falls_back():   # no ASR track -> language unknown -> Whisper decides
-    assert fetch_captions(VID, FakeApi([track("fr", False)])) is None
+def test_only_manual_non_english_gives_no_captions():   # no ASR track -> language unknown -> local engine
+    assert fetch_captions(VID, FakeApi([track("fr", False)])) == NO_CAPTIONS
 
 
-def test_no_tracks_falls_back():
-    assert fetch_captions(VID, FakeApi([])) is None
+def test_no_tracks_gives_no_captions():
+    assert fetch_captions(VID, FakeApi([])) == NO_CAPTIONS
 
 
 @pytest.mark.parametrize("exc", [TranscriptsDisabled, RequestBlocked, IpBlocked, PoTokenRequired])
-def test_fallback_errors_return_none(exc):
-    assert fetch_captions(VID, FakeApi(raises=make(exc))) is None
+def test_fallback_errors_give_no_captions(exc):
+    assert fetch_captions(VID, FakeApi(raises=make(exc))) == NO_CAPTIONS
 
 
+@pytest.mark.parametrize("generated", [False, True])
 @pytest.mark.parametrize("exc", [RequestBlocked, PoTokenRequired])
-def test_fallback_errors_during_track_fetch_return_none(exc):
-    api = FakeApi([track("en", False, fetch_raises=make(exc))])
-    assert fetch_captions(VID, api) is None
+def test_fallback_errors_during_track_fetch_give_no_captions(exc, generated):
+    api = FakeApi([track("en", generated, fetch_raises=make(exc))])
+    assert fetch_captions(VID, api) == NO_CAPTIONS
 
 
 @pytest.mark.parametrize("exc", [AgeRestricted, VideoUnavailable, VideoUnplayable])

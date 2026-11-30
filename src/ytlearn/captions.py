@@ -1,10 +1,12 @@
 """Fetch English captions with youtube-transcript-api.
 
-``fetch_captions`` returns ``None`` when the caller should fall back to local
-transcription (no usable track, captions disabled, or caption requests blocked).
+``fetch_captions`` returns a ``Captions`` pair: a manual English track if one
+exists (then auto is not fetched), otherwise the auto-generated English track
+if any. ``NO_CAPTIONS`` means: no usable track, captions disabled, or blocked.
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from youtube_transcript_api import (
     AgeRestricted,
@@ -26,16 +28,25 @@ _FALLBACK_ERRORS = (TranscriptsDisabled, RequestBlocked, PoTokenRequired)  # IpB
 UPGRADE_HINT = "updating may help: uv tool upgrade ytlearn"
 
 
+@dataclass(frozen=True)
+class Captions:
+    manual: Transcript | None = None
+    auto: Transcript | None = None
+
+
+NO_CAPTIONS = Captions()
+
+
 def _is_english(track) -> bool:
     return track.language_code.lower().startswith("en")
 
 
-def _select(tracks: tuple) -> tuple[object, str] | None:
-    """Pick a track in spec 7.3 order; raise NonEnglishError for foreign ASR."""
-    for generated, source in ((False, SOURCE_MANUAL), (True, SOURCE_AUTO)):
+def _select(tracks: tuple) -> tuple[object, bool] | None:
+    """Return (track, is_manual) in spec 7.3 order; raise NonEnglishError for foreign ASR."""
+    for generated in (False, True):
         for track in tracks:
             if track.is_generated == generated and _is_english(track):
-                return track, source
+                return track, not generated
     foreign_asr = [t.language_code for t in tracks if t.is_generated]
     if foreign_asr:
         raise NonEnglishError(
@@ -58,16 +69,18 @@ def _unavailable(video_id: str, err: Exception) -> VideoUnavailableError:
     return VideoUnavailableError(f"Video {video_id} is unavailable (private or removed)")
 
 
-def _fetch(video_id: str, api) -> Transcript | None:
+def _fetch(video_id: str, api) -> Captions:
     chosen = _select(tuple(api.list(video_id)))
     if chosen is None:
-        return None
-    track, source = chosen
-    return Transcript(_to_segments(track.fetch()), source)
+        return NO_CAPTIONS
+    track, is_manual = chosen
+    if is_manual:
+        return Captions(manual=Transcript(_to_segments(track.fetch()), SOURCE_MANUAL))
+    return Captions(auto=Transcript(_to_segments(track.fetch()), SOURCE_AUTO))
 
 
-def fetch_captions(video_id: str, api: object | None = None) -> Transcript | None:
-    """Return English captions for ``video_id``, or ``None`` to signal fallback.
+def fetch_captions(video_id: str, api: object | None = None) -> Captions:
+    """Return English captions for ``video_id`` (``NO_CAPTIONS`` if none usable).
 
     Raises NonEnglishError, VideoUnavailableError or YttError. Generic network
     errors (ConnectionError, requests exceptions) propagate unchanged.
@@ -76,7 +89,7 @@ def fetch_captions(video_id: str, api: object | None = None) -> Transcript | Non
     try:
         return _fetch(video_id, client)
     except _FALLBACK_ERRORS:
-        return None
+        return NO_CAPTIONS
     except (AgeRestricted, VideoUnavailable, VideoUnplayable) as err:
         raise _unavailable(video_id, err) from err
     except YouTubeTranscriptApiException as err:

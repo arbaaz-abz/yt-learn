@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ytlearn.config import library_root
 from ytlearn.errors import YttError
-from ytlearn.fetch import fetch_video
+from ytlearn.fetch import DEFAULT_ENGINE, fetch_video
 from ytlearn.index import check_library, render_index
 from ytlearn.library import find_videos, load_library, video_id_of
 from ytlearn.storage import ensure_library, write_atomic
@@ -31,7 +31,7 @@ def rebuild_index(root: Path) -> tuple[str, ...]:
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
     result = fetch_video(
-        args.value, refresh=args.refresh, force_whisper=args.force_whisper, engine=args.engine
+        args.value, refresh=args.refresh, force_local=args.force_local, fast=args.fast, engine=args.engine
     )
     if not result.created:
         print("Already in the library; use --refresh to fetch it again.", file=sys.stderr)
@@ -73,9 +73,12 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = commands.add_parser("fetch", help="save a video's transcript and print its path")
     fetch.add_argument("value", help="YouTube URL or 11-character video ID")
     fetch.add_argument("--refresh", action="store_true", help="fetch again even if already saved")
-    fetch.add_argument("--force-whisper", action="store_true",
-                       help="skip captions and transcribe locally (implies --refresh)")
-    fetch.add_argument("--engine", choices=ENGINES, default="whisper", help="local transcription engine")
+    fetch.add_argument("--force-local", action="store_true",
+                       help="skip YouTube captions and transcribe locally (implies --refresh)")
+    fetch.add_argument("--fast", action="store_true",
+                       help="use YouTube captions only (manual, else auto); no local model")
+    fetch.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE,
+                       help="local transcription engine (default: parakeet)")
     fetch.set_defaults(handler=_cmd_fetch)
 
     find = commands.add_parser("find", help="find saved videos by ID, URL or title words")

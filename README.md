@@ -4,9 +4,11 @@ Learn from dense YouTube videos with an AI tutor.
 
 - **`ytt`** is a small CLI. It saves an English YouTube transcript (with
   timestamps, title, channel, description and chapters) into a local Markdown
-  library. It uses YouTube captions first. If a video has no captions, it
-  transcribes the audio locally with a Hugging Face model (Whisper or Parakeet
-  on Apple silicon via MLX).
+  library. It uses manual YouTube captions when a video has them. Otherwise
+  it transcribes the audio locally with a Hugging Face model (Parakeet by
+  default, or Whisper; on Apple silicon via MLX), and also saves YouTube's
+  auto-captions beside it so an agent can cross-check names and unclear
+  passages.
 - **`/learn`** is a Claude Code skill. It reads the transcript, researches the
   background with web-search subagents, files that research into a shared
   knowledge base (`topics/`, `sources/`), and teaches you. Most questions get a
@@ -68,19 +70,24 @@ your library root:
 ```sh
 ytt fetch <url-or-id>                    # save a transcript, print its path, rebuild the index
 ytt fetch <url-or-id> --refresh          # fetch again
-ytt fetch <url-or-id> --force-whisper    # skip captions, transcribe locally (implies --refresh)
-ytt fetch <url-or-id> --force-whisper --engine parakeet
+ytt fetch <url-or-id> --fast             # YouTube captions only (manual, else auto); no local model
+ytt fetch <url-or-id> --force-local      # skip captions, transcribe locally (implies --refresh)
+ytt fetch <url-or-id> --engine whisper   # use Whisper instead of Parakeet
 ytt find <id | url | title words>        # every word must appear in the title
 ytt index                                # rebuild index.md and print library warnings
 ytt init                                 # create the library and AGENTS.md
 ```
 
-Local engines (`--engine`, default `whisper`):
+Source order: manual English captions alone → otherwise the local engine
+writes `transcript.md`, and YouTube's auto-captions (if any) are saved as
+`captions-auto.md` for cross-checking → `--fast` skips the local engine.
+
+Local engines (`--engine`, default `parakeet`):
 
 | Engine | Model | Notes |
 |---|---|---|
-| `whisper` | `mlx-community/whisper-large-v3-turbo` | Detects the language and rejects non-English. The first run downloads about 1.6 GB. |
-| `parakeet` | `mlx-community/parakeet-tdt-0.6b-v2` | English only and faster. Uses YouTube's language field to reject non-English. The first run downloads about 2.5 GB. |
+| `parakeet` | `mlx-community/parakeet-tdt-0.6b-v2` | Default. English only, fast and accurate. Uses YouTube's language info to reject non-English. The first run downloads about 2.5 GB. |
+| `whisper` | `mlx-community/whisper-large-v3-turbo` | Detects the language itself and rejects non-English; the engine for other languages once they are supported. The first run downloads about 1.6 GB. |
 
 Temporary audio goes to the system temp folder, never into the library, and
 is always deleted. Any failure (invalid URL, unavailable video, not English,

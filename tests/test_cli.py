@@ -25,14 +25,21 @@ def test_fetch_prints_path_and_rebuilds_index(monkeypatch, capsys, isolated_libr
     out = capsys.readouterr().out
     assert out.strip() == str(isolated_library / "videos" / VID / "transcript.md")
     assert f"| {VID} | Saved video |" in (isolated_library / "index.md").read_text()
-    assert calls == [(VID, {"refresh": False, "force_whisper": False, "engine": "whisper"})]
+    assert calls == [(VID, {"refresh": False, "force_local": False, "fast": False, "engine": "parakeet"})]
 
 
 def test_fetch_passes_flags(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(cli, "fetch_video", fake_fetch(calls))
-    cli.main(["fetch", VID, "--refresh", "--force-whisper", "--engine", "parakeet"])
-    assert calls[0][1] == {"refresh": True, "force_whisper": True, "engine": "parakeet"}
+    cli.main(["fetch", VID, "--refresh", "--force-local", "--engine", "whisper"])
+    assert calls[0][1] == {"refresh": True, "force_local": True, "fast": False, "engine": "whisper"}
+
+
+def test_fetch_passes_fast_flag(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli, "fetch_video", fake_fetch(calls))
+    cli.main(["fetch", VID, "--fast"])
+    assert calls[0][1]["fast"] is True
 
 
 def test_fetch_existing_video_notes_it_on_stderr(monkeypatch, capsys):

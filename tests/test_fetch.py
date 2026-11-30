@@ -1,6 +1,7 @@
 import pytest
 import requests
 
+from ytlearn.captions import NO_CAPTIONS, Captions
 from ytlearn.errors import NonEnglishError, VideoUnavailableError, YttError
 from ytlearn.fetch import FetchResult, fetch_video
 from ytlearn.models import Segment, Transcript
@@ -13,8 +14,21 @@ def fail_if_called(*args, **kwargs):
 NO_ENGINES = {"whisper": fail_if_called, "parakeet": fail_if_called}
 
 
+MANUAL = Transcript((Segment(0, "Hi."),), "captions-manual")
+AUTO = Transcript((Segment(0, "hi"),), "captions-auto")
+PARAKEET = Transcript((Segment(0, "Hi."),), "parakeet:parakeet-tdt-0.6b-v2")
+
+
 def captions_ok(video_id):
-    return Transcript((Segment(0, "Hi."),), "captions-auto")
+    return Captions(manual=MANUAL)
+
+
+def no_captions(video_id):
+    return NO_CAPTIONS
+
+
+def auto_only(video_id):
+    return Captions(auto=AUTO)
 
 
 def ok_fakes(meta):
@@ -30,7 +44,7 @@ def test_fetch_writes_transcript_with_captions(isolated_library, sample_meta):
     r = fetch_video(sample_meta.id, **ok_fakes(sample_meta))
     assert r == FetchResult(transcript_path(isolated_library, sample_meta), True)
     text = r.path.read_text()
-    assert "source: captions-auto" in text and "fetched: '2026-11-29'" in text
+    assert "source: captions-manual" in text and "fetched: '2026-11-29'" in text
 
 
 def test_fetch_accepts_url(isolated_library, sample_meta):
@@ -60,26 +74,80 @@ def test_existing_video_not_refetched(isolated_library, sample_meta):
 
 def test_refresh_overwrites(isolated_library, sample_meta):
     fetch_video(sample_meta.id, **ok_fakes(sample_meta))
-    manual = lambda i: Transcript((Segment(0, "Hi."),), "captions-manual")
-    r = fetch_video(sample_meta.id, refresh=True, **{**ok_fakes(sample_meta), "captions": manual})
-    assert r.created and "source: captions-manual" in r.path.read_text()
+    engines = {**NO_ENGINES, "parakeet": lambda m: PARAKEET}
+    r = fetch_video(sample_meta.id, refresh=True,
+                    **{**ok_fakes(sample_meta), "captions": no_captions, "transcribers": engines})
+    assert r.created and "source: parakeet:" in r.path.read_text()
 
 
 @pytest.mark.parametrize("engine,source", [("whisper", "whisper:whisper-large-v3-turbo"),
                                            ("parakeet", "parakeet:parakeet-tdt-0.6b-v2")])
-def test_force_whisper_implies_refresh_and_skips_captions(isolated_library, sample_meta, engine, source):
+def test_force_local_implies_refresh_and_skips_captions(isolated_library, sample_meta, engine, source):
     fetch_video(sample_meta.id, **ok_fakes(sample_meta))
     engines = {**NO_ENGINES, engine: lambda m: Transcript((Segment(0, "Hi."),), source)}
-    r = fetch_video(sample_meta.id, force_whisper=True, engine=engine, metadata=lambda i: sample_meta,
+    r = fetch_video(sample_meta.id, force_local=True, engine=engine, metadata=lambda i: sample_meta,
                     captions=fail_if_called, transcribers=engines)
     assert r.created and f"source: {source}" in r.path.read_text()
 
 
-def test_none_from_captions_uses_whisper(isolated_library, sample_meta):
-    r = fetch_video(sample_meta.id, metadata=lambda i: sample_meta, captions=lambda i: None,
-                    transcribers={**NO_ENGINES, "whisper": lambda m: Transcript(
-                        (Segment(0, "Hi."),), "whisper:whisper-large-v3-turbo")})
+def test_no_captions_uses_parakeet_by_default_and_writes_no_secondary(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, metadata=lambda i: sample_meta, captions=no_captions,
+                    transcribers={**NO_ENGINES, "parakeet": lambda m: PARAKEET})
+    assert "source: parakeet:" in r.path.read_text()
+    assert not (r.path.parent / "captions-auto.md").exists()
+
+
+def test_whisper_engine_used_when_chosen(isolated_library, sample_meta):
+    whisper = Transcript((Segment(0, "Hi."),), "whisper:whisper-large-v3-turbo")
+    r = fetch_video(sample_meta.id, engine="whisper", metadata=lambda i: sample_meta, captions=no_captions,
+                    transcribers={**NO_ENGINES, "whisper": lambda m: whisper})
     assert "whisper:" in r.path.read_text()
+
+
+def test_manual_captions_used_alone(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, **ok_fakes(sample_meta))
+    assert "source: captions-manual" in r.path.read_text()
+    assert not (r.path.parent / "captions-auto.md").exists()
+
+
+def test_auto_captions_saved_beside_local_transcript(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, metadata=lambda i: sample_meta, captions=auto_only,
+                    transcribers={**NO_ENGINES, "parakeet": lambda m: PARAKEET})
+    assert "source: parakeet:" in r.path.read_text()
+    secondary = (r.path.parent / "captions-auto.md").read_text()
+    assert "source: captions-auto" in secondary and "[0:00] hi" in secondary
+
+
+def test_refresh_removes_stale_secondary(isolated_library, sample_meta):
+    engines = {**NO_ENGINES, "parakeet": lambda m: PARAKEET}
+    first = fetch_video(sample_meta.id, metadata=lambda i: sample_meta, captions=auto_only, transcribers=engines)
+    fetch_video(sample_meta.id, refresh=True, **ok_fakes(sample_meta))
+    assert not (first.path.parent / "captions-auto.md").exists()
+
+
+def test_fast_uses_auto_captions_without_local_engine(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, fast=True, metadata=lambda i: sample_meta, captions=auto_only,
+                    transcribers=NO_ENGINES)
+    assert "source: captions-auto" in r.path.read_text()
+    assert not (r.path.parent / "captions-auto.md").exists()
+
+
+def test_fast_prefers_manual_captions(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, fast=True, **ok_fakes(sample_meta))
+    assert "source: captions-manual" in r.path.read_text()
+
+
+def test_fast_without_captions_explains_and_writes_nothing(isolated_library, sample_meta):
+    with pytest.raises(YttError, match="without --fast"):
+        fetch_video(sample_meta.id, fast=True, metadata=lambda i: sample_meta, captions=no_captions,
+                    transcribers=NO_ENGINES)
+    assert not isolated_library.exists()
+
+
+def test_fast_and_force_local_conflict_before_network(isolated_library, sample_meta):
+    with pytest.raises(YttError, match="--fast"):
+        fetch_video(sample_meta.id, fast=True, force_local=True, metadata=fail_if_called,
+                    captions=fail_if_called, transcribers=NO_ENGINES)
 
 
 def test_transcriber_receives_metadata(isolated_library, sample_meta):
@@ -88,7 +156,7 @@ def test_transcriber_receives_metadata(isolated_library, sample_meta):
         seen.append(meta)
         return Transcript((), "parakeet:parakeet-tdt-0.6b-v2")
     fetch_video(sample_meta.id, engine="parakeet", metadata=lambda i: sample_meta,
-                captions=lambda i: None, transcribers={**NO_ENGINES, "parakeet": parakeet})
+                captions=no_captions, transcribers={**NO_ENGINES, "parakeet": parakeet})
     assert seen == [sample_meta]
 
 

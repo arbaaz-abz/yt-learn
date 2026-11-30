@@ -35,7 +35,7 @@ def test_captions_fetch_writes_transcript(isolated_library):
 
 @pytest.mark.parametrize("engine,prefix", [("whisper", "whisper:"), ("parakeet", "parakeet:")])
 def test_local_engine_transcribes_and_cleans_up(isolated_library, engine, prefix):
-    result = fetch_video(ZOO, force_whisper=True, engine=engine)
+    result = fetch_video(ZOO, force_local=True, engine=engine)
     meta, body = read_meta(result.path)
     assert meta["source"].startswith(prefix)
     assert "elephant" in body.lower()
