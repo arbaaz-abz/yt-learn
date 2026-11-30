@@ -79,6 +79,23 @@ def test_markdown_links_are_not_citations(valid_library):
     assert warnings(valid_library) == ()
 
 
+def test_missing_source_cited_in_topic_prose(valid_library):
+    body = topic_body().replace("Facts [alpha-org-a].", "Facts [alpha-org-a] [ghost-org-x].")
+    write_topic(valid_library, body=body)
+    assert warnings(valid_library) == ("topics/faith.md: cites missing source [ghost-org-x]",)
+
+
+def test_missing_source_cited_in_session(valid_library):
+    write_session(valid_library, mode="understand", body="## Answer\nSee [ghost-org-x] at [0:05].\n")
+    assert warnings(valid_library) == (
+        f"videos/{VID}/sessions/2026-11-29-1200-healthy.md: cites missing source [ghost-org-x]",)
+
+
+def test_unhyphenated_brackets_are_not_citations(valid_library):
+    write_session(valid_library, mode="understand", body="## Answer\nPoint [1], note [x], time [12:40].\n")
+    assert warnings(valid_library) == ()
+
+
 def test_duplicate_source_url(valid_library):
     write_source(valid_library, "zeta-org-z", url="https://alpha-org-a.example.com/page/")
     assert warnings(valid_library) == (
