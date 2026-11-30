@@ -180,6 +180,19 @@ Brief each agent like this:
 Launch all agents in **one message** so they run in parallel (Agent tool,
 general-purpose agent type; they need WebSearch and WebFetch).
 
+**Model and effort.** Set `model` and `effort` on every subagent this skill
+launches (research, gap-filling and citation-check agents). Use the lighter
+setting when the task is simple, the heavier one when it is complex:
+
+| Agent | Simple task | Complex task |
+|---|---|---|
+| Context | `sonnet`, `medium`: one term, person or event | `sonnet`, `high`: several linked concepts, or technical background (science, law, philosophy) |
+| Viewpoint | `opus`, `medium`: a well-known position with easy-to-find advocates | `opus`, `high`: a technical or academic position, hard-to-find primary voices, or a charged subject where stating it in its holders' terms is hard |
+| Citation check | `sonnet`, `high`: up to ~10 plain factual statements | `opus`, `medium`: more statements, or subtle ones (attributions, numbers, scope, hedged or contested claims) |
+
+A relaunched agent (Step 6 retry, Step 8 gap round) uses the heavier
+setting for its type.
+
 **Wait for every research agent's completion before merging.** Do not
 merge, answer or write anything from partial results while any agent is
 still running. If an agent fails or returns nothing usable, you may
@@ -288,10 +301,10 @@ that cites a source, follow-ups included:
    pages you added or changed this turn. Number them. For each, give: the
    statement as written, its slug(s), and every quote under that source's
    `## Claims used`.
-3. Launch one *citation-check* agent: paste the full contents of
-   `citation-check-agent.md` from this skill's directory, then the list
-   under `## Items`. Give it no transcript and no other context. Wait for
-   it to finish.
+3. Launch one *citation-check* agent (model and effort per Step 6): paste
+   the full contents of `citation-check-agent.md` from this skill's
+   directory, then the list under `## Items`. Give it no transcript and no
+   other context. Wait for it to finish.
 4. Fix every `partial` (use its supported wording, or add a source that
    covers the rest) and every `unsupported` (remove the statement or its
    citation, or find a source that supports it and go back through
