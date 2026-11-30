@@ -84,7 +84,7 @@ ytt fetch <url-or-id> --engine whisper   # use Whisper instead of Parakeet
 ytt fetch <url-or-id> --until 30:00      # only the first 30 minutes (audio is cut locally before transcribing)
 ytt find <id | url | title words>        # every word must appear in the title
 ytt index                                # rebuild index.md and print library warnings
-ytt verify                               # check new or changed source quotes against their pages
+ytt verify                               # check new or changed source quotes (pages fetched in parallel)
 ytt verify <slug> ... | --all            # check named sources, or every source again
 ytt init                                 # create the library and AGENTS.md
 ytt init --update                        # replace an out-of-date AGENTS.md (old copy: AGENTS.md.bak)
@@ -99,7 +99,8 @@ but the words may not, and `...` may skip only a few words. The result is
 stored in the note (`quote_check`, with a fingerprint of the URL and
 quotes), and `ytt index` warns about claims without quotes, quotes that
 failed, and quotes edited since their last check. Pages it cannot read
-(blocked, PDF, built by JavaScript) are listed as `unreachable`; `/learn`
+(blocked, PDF, built by JavaScript) are listed as `unreachable` and retried
+on a later day (or now, with `ytt verify <slug>` or `--all`); `/learn`
 then checks those by hand. A separate subagent in `/learn` checks that each
 quote actually supports the statement that cites it.
 

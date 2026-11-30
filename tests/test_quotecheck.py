@@ -119,10 +119,33 @@ def test_verify_by_default_checks_only_new_changed_or_unreachable(isolated_libra
     checked(isolated_library, "fresh-org-a")
     source(isolated_library, "new-org-b")
     checked(isolated_library, "stale-org-c", quote_check_hash="0" * 16)
-    checked(isolated_library, "retry-org-d", quote_check="unreachable")
+    checked(isolated_library, "retry-org-d", quote_check="unreachable", quote_check_date="2026-11-29")
     checked(isolated_library, "failed-org-e", quote_check="failed")
+    checked(isolated_library, "tried-today-org-f", quote_check="unreachable")
     results = verify_sources(load_library(isolated_library), (), False, serves(), TODAY)
     assert [r.slug for r in results] == ["new-org-b", "retry-org-d", "stale-org-c"]
+
+
+def test_unreachable_today_is_retried_when_named_or_all(isolated_library):
+    checked(isolated_library, "tried-today-org-f", quote_check="unreachable")
+    lib = load_library(isolated_library)
+    assert [r.slug for r in verify_sources(lib, ("tried-today-org-f",), False, serves(), TODAY)] == \
+        ["tried-today-org-f"]
+    assert [r.slug for r in verify_sources(lib, (), True, serves(), TODAY)] == ["tried-today-org-f"]
+
+
+def test_pages_are_fetched_in_parallel_and_results_keep_order(isolated_library):
+    import threading
+    slugs = [f"page-org-{i}" for i in range(4)]
+    for slug in slugs:
+        source(isolated_library, slug, url=f"{URL}/{slug}")
+    barrier = threading.Barrier(len(slugs), timeout=5)
+
+    def fetch(url):
+        barrier.wait()  # passes only if all fetches run at the same time
+        return PAGE
+    results = verify_sources(load_library(isolated_library), (), False, fetch, TODAY)
+    assert [r.slug for r in results] == slugs and all(r.status == "verified" for r in results)
 
 
 def test_verify_all_and_named_slugs(isolated_library):

@@ -6,6 +6,7 @@ later edit to either makes the stored result stale.
 """
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import yaml
@@ -24,6 +25,7 @@ CHECK_FIELDS = (STATUS_FIELD, DATE_FIELD, HASH_FIELD)
 NOT_FOUND = "not found on the page"
 NO_QUOTE = "claim has no quote"
 SNIPPET_CHARS = 50
+MAX_PARALLEL_FETCHES = 8
 
 Fetcher = Callable[[str], str]
 
@@ -97,7 +99,15 @@ def _record(doc: Doc, check: SourceCheck, today: str) -> None:
     write_atomic(doc.path, f"---\n{front}---\n{body}")
 
 
-def _select(lib: Library, slugs: tuple[str, ...], check_all: bool) -> tuple[Doc, ...]:
+def _needs_check(doc: Doc, today: str) -> bool:
+    """New or changed quotes, or a page that was unreachable on an earlier day."""
+    state = check_state(doc)
+    if state == UNREACHABLE:
+        return str(doc.meta.get(DATE_FIELD) or "") != today
+    return state in (MISSING, STALE)
+
+
+def _select(lib: Library, slugs: tuple[str, ...], check_all: bool, today: str) -> tuple[Doc, ...]:
     by_slug = {_slug(d): d for d in lib.sources}
     unknown = tuple(s for s in slugs if s not in by_slug)
     if unknown:
@@ -105,18 +115,25 @@ def _select(lib: Library, slugs: tuple[str, ...], check_all: bool) -> tuple[Doc,
     if slugs:
         return tuple(by_slug[s] for s in dict.fromkeys(slugs))
     ordered = tuple(sorted(lib.sources, key=_slug))
-    return ordered if check_all else tuple(d for d in ordered if check_state(d) in (MISSING, STALE, UNREACHABLE))
+    return ordered if check_all else tuple(d for d in ordered if _needs_check(d, today))
 
 
 def verify_sources(lib: Library, slugs: tuple[str, ...], check_all: bool,
                    fetch: Fetcher, today: str) -> tuple[SourceCheck, ...]:
-    """Check the named sources, every source, or (default) those needing a check; record each result."""
-    checks = []
-    for doc in _select(lib, slugs, check_all):
-        check = check_source(doc, fetch)
+    """Check the named sources, every source, or (default) those needing a check; record each result.
+
+    Pages are fetched in parallel; results come back in slug order. A page
+    found unreachable today is not retried by default, only when named or
+    with ``check_all``.
+    """
+    docs = _select(lib, slugs, check_all, today)
+    if not docs:
+        return ()
+    with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_FETCHES, len(docs))) as pool:
+        checks = tuple(pool.map(lambda doc: check_source(doc, fetch), docs))
+    for doc, check in zip(docs, checks, strict=True):
         _record(doc, check, today)
-        checks.append(check)
-    return tuple(checks)
+    return checks
 
 
 # ---------- library warnings (used by ``ytt index``) ----------

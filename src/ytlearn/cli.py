@@ -147,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify = commands.add_parser(
         "verify", help="check that each source note's quotes are on its page (default: new or changed notes)")
-    verify.add_argument("slugs", nargs="*", help="source slugs to check (default: those not checked yet)")
+    verify.add_argument("slugs", nargs="*", help="source slugs to check (default: new or changed, and pages unreachable before today)")
     verify.add_argument("--all", action="store_true", help="check every source again")
     verify.set_defaults(handler=_cmd_verify)
     return parser
