@@ -2,7 +2,9 @@
 
 ``fetch_captions`` returns a ``Captions`` pair: a manual English track if one
 exists (then auto is not fetched), otherwise the auto-generated English track
-if any. ``NO_CAPTIONS`` means: no usable track, captions disabled, or blocked.
+if any. ``NO_CAPTIONS`` means no usable track or captions disabled;
+``BLOCKED_CAPTIONS`` means YouTube refused the request, so whether captions
+exist is unknown.
 """
 
 from collections.abc import Iterable
@@ -24,7 +26,7 @@ from ytlearn.models import Segment, Transcript
 
 SOURCE_MANUAL = "captions-manual"
 SOURCE_AUTO = "captions-auto"
-_FALLBACK_ERRORS = (TranscriptsDisabled, RequestBlocked, PoTokenRequired)  # IpBlocked is a RequestBlocked
+_BLOCKED_ERRORS = (RequestBlocked, PoTokenRequired)  # IpBlocked is a RequestBlocked
 UPGRADE_HINT = "updating may help: uv tool upgrade ytlearn"
 
 
@@ -32,9 +34,11 @@ UPGRADE_HINT = "updating may help: uv tool upgrade ytlearn"
 class Captions:
     manual: Transcript | None = None
     auto: Transcript | None = None
+    blocked: bool = False
 
 
 NO_CAPTIONS = Captions()
+BLOCKED_CAPTIONS = Captions(blocked=True)
 
 
 def _is_english(track) -> bool:
@@ -80,7 +84,7 @@ def _fetch(video_id: str, api) -> Captions:
 
 
 def fetch_captions(video_id: str, api: object | None = None) -> Captions:
-    """Return English captions for ``video_id`` (``NO_CAPTIONS`` if none usable).
+    """Return English captions for ``video_id`` (``NO_CAPTIONS`` if none, ``BLOCKED_CAPTIONS`` if refused).
 
     Raises NonEnglishError, VideoUnavailableError or YttError. Generic network
     errors (ConnectionError, requests exceptions) propagate unchanged.
@@ -88,8 +92,10 @@ def fetch_captions(video_id: str, api: object | None = None) -> Captions:
     client = api if api is not None else YouTubeTranscriptApi()
     try:
         return _fetch(video_id, client)
-    except _FALLBACK_ERRORS:
+    except TranscriptsDisabled:
         return NO_CAPTIONS
+    except _BLOCKED_ERRORS:
+        return BLOCKED_CAPTIONS
     except (AgeRestricted, VideoUnavailable, VideoUnplayable) as err:
         raise _unavailable(video_id, err) from err
     except YouTubeTranscriptApiException as err:

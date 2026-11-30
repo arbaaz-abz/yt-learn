@@ -14,9 +14,11 @@ from pathlib import Path
 from ytlearn.captions import NO_CAPTIONS, Captions, fetch_captions
 from ytlearn.config import library_root
 from ytlearn.errors import YttError
+from ytlearn.frontmatter import split_front_matter
 from ytlearn.metadata import fetch_metadata
 from ytlearn.models import Transcript, VideoMeta
 from ytlearn.storage import ensure_library, write_atomic
+from ytlearn.timefmt import parse_ts
 from ytlearn.transcript_md import render_transcript
 from ytlearn.video_id import parse_video_id
 from ytlearn.whisper import ENGINES, download_audio, transcribe_parakeet, transcribe_whisper
@@ -24,6 +26,8 @@ from ytlearn.whisper import ENGINES, download_audio, transcribe_parakeet, transc
 TRANSCRIPT_FILE = "transcript.md"
 SECONDARY_FILE = "captions-auto.md"
 DEFAULT_ENGINE = "parakeet"
+BLOCKED_NOTICE = ("YouTube blocked the caption request, so the video was transcribed locally; "
+                  "manual captions, if any, were not checked")
 Transcriber = Callable[[VideoMeta], Transcript]
 
 
@@ -40,6 +44,7 @@ def default_transcribers(until: float | None = None) -> Mapping[str, Transcriber
 class FetchResult:
     path: Path
     created: bool
+    notice: str = ""  # something the user should know, e.g. captions were blocked
 
 
 def _today() -> str:
@@ -65,6 +70,21 @@ class _Fetched:
     meta: VideoMeta
     main: Transcript
     secondary: Transcript | None
+    notice: str = ""
+
+
+def _covers(path: Path, until: float | None) -> bool:
+    """True if the saved transcript at ``path`` reaches at least ``until`` (None = the whole video)."""
+    if not path.exists():
+        return False
+    try:
+        saved = split_front_matter(path.read_text(encoding="utf-8"))[0].get("until")
+        saved_until = None if saved is None else parse_ts(str(saved))
+    except (OSError, ValueError):
+        return True  # unreadable: keep it; `ytt index` reports the problem and --refresh replaces it
+    if saved_until is None:
+        return True
+    return until is not None and until <= saved_until
 
 
 def _check_options(engine: str, force_local: bool, fast: bool, until: float | None) -> None:
@@ -96,6 +116,9 @@ def _choose(meta: VideoMeta, caps: Captions, plan: _Plan) -> tuple[Transcript, T
     if caps.manual is not None:
         return caps.manual, None
     if plan.fast:
+        if caps.blocked:
+            raise YttError(f"YouTube blocked the caption request for {meta.id}; try again later, "
+                           "or run without --fast to transcribe it locally")
         if caps.auto is None:
             raise YttError(f"No YouTube captions for {meta.id}; run without --fast to transcribe it locally")
         return caps.auto, None
@@ -113,8 +136,9 @@ def _download(
         meta = metadata(video_id)
         caps = NO_CAPTIONS if plan.force_local else captions(meta.id)
         main, secondary = _choose(meta, caps, plan)
+        notice = BLOCKED_NOTICE if caps.blocked else ""
         return _Fetched(meta, _require_text(_clip(main, plan.until), meta.id, plan.until),
-                        _clip(secondary, plan.until))
+                        _clip(secondary, plan.until), notice)
     except YttError:
         raise
     except OSError as err:  # ConnectionError, TimeoutError, requests.RequestException
@@ -151,7 +175,8 @@ def fetch_video(
     """Save ``value``'s transcript to the library and return its path.
 
     An existing transcript is kept unless ``refresh`` or ``force_local`` (skip
-    captions, use ``engine``). ``fast`` uses YouTube captions only. ``until``
+    captions, use ``engine``), or it was cut with ``until`` shorter than this
+    request. ``fast`` uses YouTube captions only. ``until``
     keeps only the first ``until`` seconds (and downloads only that audio). Nothing is
     written when any stage fails. Does not rebuild the index.
     """
@@ -159,8 +184,9 @@ def fetch_video(
     _check_options(engine, force_local, fast, until)
     library = root or library_root()
     path = transcript_path(library, video_id)
-    if path.exists() and not (refresh or force_local):
+    if not (refresh or force_local) and _covers(path, until):
         return FetchResult(path, False)
     plan = _Plan((transcribers or default_transcribers(until))[engine], force_local, fast, until)
-    _save(library, path, _download(video_id, metadata, captions, plan), today(), until)
-    return FetchResult(path, True)
+    fetched = _download(video_id, metadata, captions, plan)
+    _save(library, path, fetched, today(), until)
+    return FetchResult(path, True, fetched.notice)

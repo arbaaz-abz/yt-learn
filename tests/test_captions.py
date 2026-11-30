@@ -12,7 +12,7 @@ from youtube_transcript_api import (
     YouTubeDataUnparsable,
 )
 
-from ytlearn.captions import NO_CAPTIONS, fetch_captions
+from ytlearn.captions import BLOCKED_CAPTIONS, NO_CAPTIONS, fetch_captions
 from ytlearn.errors import NonEnglishError, VideoUnavailableError, YttError
 from ytlearn.models import Segment
 
@@ -98,16 +98,20 @@ def test_no_tracks_gives_no_captions():
     assert fetch_captions(VID, FakeApi([])) == NO_CAPTIONS
 
 
-@pytest.mark.parametrize("exc", [TranscriptsDisabled, RequestBlocked, IpBlocked, PoTokenRequired])
-def test_fallback_errors_give_no_captions(exc):
-    assert fetch_captions(VID, FakeApi(raises=make(exc))) == NO_CAPTIONS
+def test_disabled_captions_give_no_captions():
+    assert fetch_captions(VID, FakeApi(raises=make(TranscriptsDisabled))) == NO_CAPTIONS
+
+
+@pytest.mark.parametrize("exc", [RequestBlocked, IpBlocked, PoTokenRequired])
+def test_blocked_requests_are_reported_as_blocked(exc):
+    assert fetch_captions(VID, FakeApi(raises=make(exc))) == BLOCKED_CAPTIONS
 
 
 @pytest.mark.parametrize("generated", [False, True])
 @pytest.mark.parametrize("exc", [RequestBlocked, PoTokenRequired])
-def test_fallback_errors_during_track_fetch_give_no_captions(exc, generated):
+def test_blocked_track_fetch_is_reported_as_blocked(exc, generated):
     api = FakeApi([track("en", generated, fetch_raises=make(exc))])
-    assert fetch_captions(VID, api) == NO_CAPTIONS
+    assert fetch_captions(VID, api) == BLOCKED_CAPTIONS
 
 
 @pytest.mark.parametrize("exc", [AgeRestricted, VideoUnavailable, VideoUnplayable])

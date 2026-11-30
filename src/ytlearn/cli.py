@@ -1,6 +1,7 @@
 """``ytt`` command line: fetch, find, index, init, verify."""
 
 import argparse
+import signal
 import sys
 from datetime import date
 from pathlib import Path
@@ -40,6 +41,8 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
     )
     if not result.created:
         print("Already in the library; use --refresh to fetch it again.", file=sys.stderr)
+    if result.notice:
+        print(f"ytt: {result.notice}", file=sys.stderr)
     print(result.path)
     rebuild_index(library_root())
     return EXIT_OK
@@ -150,9 +153,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _exit_on_signal(signum: int, frame) -> None:
+    sys.exit(128 + signum)
+
+
+def install_signal_handlers() -> None:
+    """Turn SIGTERM into SystemExit so ``with`` blocks (temp audio) clean up when a run is killed."""
+    signal.signal(signal.SIGTERM, _exit_on_signal)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run ``ytt``; YttError prints one message to stderr and returns 1."""
     args = build_parser().parse_args(argv)
+    install_signal_handlers()
     try:
         return args.handler(args)
     except YttError as err:

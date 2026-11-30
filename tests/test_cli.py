@@ -222,3 +222,23 @@ def test_index_notes_unreachable_sources(monkeypatch, capsys, isolated_library):
     cli.main(["index"])
     out = capsys.readouterr().out
     assert "note: page unreadable, quotes not machine-checked: gamma-src" in out
+
+
+def test_fetch_prints_notice_to_stderr(monkeypatch, capsys, isolated_library):
+    def fetch(value, **kwargs):
+        write_video(cli.library_root(), VID, "Saved video")
+        return FetchResult(isolated_library / "videos" / VID / "transcript.md", True, "captions were blocked")
+    monkeypatch.setattr(cli, "fetch_video", fetch)
+    assert cli.main(["fetch", VID]) == 0
+    assert "captions were blocked" in capsys.readouterr().err
+
+
+def test_sigterm_exits_through_cleanup_handlers():
+    import signal
+    previous = signal.getsignal(signal.SIGTERM)
+    try:
+        cli.install_signal_handlers()
+        with pytest.raises(SystemExit):
+            signal.raise_signal(signal.SIGTERM)
+    finally:
+        signal.signal(signal.SIGTERM, previous)

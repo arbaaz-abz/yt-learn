@@ -69,10 +69,12 @@ Read `$ARGUMENTS`:
 - **Starts with `--test`** → resolve the rest as below, then run
   **Test mode** (end of this file) instead of Steps 3–10.
 - **A URL** (contains `youtube.com/` or `youtu.be/`) → run
-  `ytt fetch "<url>"` with a 10-minute timeout. Unless the video has manual
-  captions, it transcribes locally (Parakeet), and the first run downloads a
-  model, so tell the user this may take a few minutes. It prints the transcript path. If it exits
-  non-zero, show its one-line message and stop.
+  `ytt fetch "<url>"` in the background (no timeout) and wait for it to
+  finish; a long video plus the first model download can take more than 10
+  minutes. Unless the video has manual captions, it transcribes locally
+  (Parakeet), so tell the user this may take a few minutes. It prints the
+  transcript path. If it prints a `ytt:` notice (such as blocked captions),
+  pass it on. If it exits non-zero, show its one-line message and stop.
 - **Anything else** (ID or title words) → run `ytt find <words>`:
   - one match → use it;
   - several → list them (id, title) and ask which; stop until answered;

@@ -4,8 +4,10 @@ Audio goes to a system temp dir (never the library) that is always deleted.
 MLX libraries are imported inside the default runners so tests don't load them.
 """
 
+import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
@@ -23,6 +25,7 @@ PARAKEET_SOURCE = "parakeet:parakeet-tdt-0.6b-v2"
 ENGINES = ("whisper", "parakeet")
 PARAKEET_CHUNK_SECONDS = 120.0  # parakeet-mlx's own CLI default; None loads the whole file
 TEMP_PREFIX = "ytlearn-audio-"
+STALE_AUDIO_SECONDS = 6 * 3600  # longer than any real run, so a running fetch is never swept
 
 Downloader = Callable[[str, Path], Path]
 T = TypeVar("T")
@@ -63,8 +66,19 @@ def download_audio(video_id: str, dest: Path, until: float | None = None) -> Pat
     return path if until is None else cut_audio(path, until)
 
 
+def sweep_stale_audio(temp_root: Path, now: float) -> None:
+    """Delete audio temp dirs left by killed runs (SIGKILL skips cleanup)."""
+    for stale in temp_root.glob(f"{TEMP_PREFIX}*"):
+        try:
+            if stale.is_dir() and now - stale.stat().st_mtime > STALE_AUDIO_SECONDS:
+                shutil.rmtree(stale)
+        except OSError:
+            continue  # another run removed it, or it isn't ours to delete
+
+
 def _run_local(video_id: str, engine: str, download: Downloader, run: Callable[[Path], T]) -> T:
     """Download to a temp dir, run ``run`` on the file, always delete the audio."""
+    sweep_stale_audio(Path(tempfile.gettempdir()), time.time())
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         path = download(video_id, Path(tmp))
         try:

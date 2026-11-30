@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from ytlearn.captions import NO_CAPTIONS, Captions
+from ytlearn.captions import BLOCKED_CAPTIONS, NO_CAPTIONS, Captions
 from ytlearn.errors import NonEnglishError, VideoUnavailableError, YttError
 from ytlearn.fetch import FetchResult, fetch_video
 from ytlearn.models import Segment, Transcript
@@ -268,3 +268,46 @@ def test_until_before_first_line_is_an_error(isolated_library, sample_meta):
     with pytest.raises(YttError, match="--until"):
         fetch_video(sample_meta.id, until=60, metadata=lambda i: sample_meta,
                     captions=lambda i: Captions(manual=late), transcribers=NO_ENGINES)
+
+
+def test_fast_with_blocked_captions_says_blocked(isolated_library, sample_meta):
+    with pytest.raises(YttError, match="blocked"):
+        fetch_video(sample_meta.id, fast=True, metadata=lambda i: sample_meta,
+                    captions=lambda i: BLOCKED_CAPTIONS, transcribers=NO_ENGINES)
+    assert not isolated_library.exists()
+
+
+def test_blocked_captions_fall_back_to_local_with_a_notice(isolated_library, sample_meta):
+    r = fetch_video(sample_meta.id, metadata=lambda i: sample_meta, captions=lambda i: BLOCKED_CAPTIONS,
+                    transcribers={**NO_ENGINES, "parakeet": lambda m: PARAKEET})
+    assert "source: parakeet" in r.path.read_text()
+    assert "blocked" in r.notice
+
+
+def test_unblocked_fetch_has_no_notice(isolated_library, sample_meta):
+    assert fetch_video(sample_meta.id, **ok_fakes(sample_meta)).notice == ""
+
+
+def test_partial_transcript_is_refetched_for_a_full_fetch(isolated_library, sample_meta):
+    fetch_video(sample_meta.id, until=60.0, **ok_fakes(sample_meta))
+    r = fetch_video(sample_meta.id, **ok_fakes(sample_meta))
+    assert r.created and "until:" not in r.path.read_text()
+
+
+def test_partial_transcript_is_refetched_for_a_longer_until(isolated_library, sample_meta):
+    fetch_video(sample_meta.id, until=60.0, **ok_fakes(sample_meta))
+    r = fetch_video(sample_meta.id, until=120.0, **ok_fakes(sample_meta))
+    assert r.created and "until: '2:00'" in r.path.read_text()
+
+
+@pytest.mark.parametrize("first, second", [(None, 60.0), (120.0, 60.0), (60.0, 60.0)])
+def test_existing_transcript_covering_the_request_is_kept(isolated_library, sample_meta, first, second):
+    fetch_video(sample_meta.id, until=first, **ok_fakes(sample_meta))
+    assert not fetch_video(sample_meta.id, until=second, **ok_fakes(sample_meta)).created
+
+
+def test_unreadable_saved_transcript_is_kept(isolated_library, sample_meta):
+    path = transcript_path(isolated_library, sample_meta)
+    path.parent.mkdir(parents=True)
+    path.write_text("no front matter")
+    assert not fetch_video(sample_meta.id, **ok_fakes(sample_meta)).created

@@ -201,3 +201,25 @@ def test_failed_cut_gives_readable_error(fake_ydl, tmp_path, monkeypatch):
     monkeypatch.setattr(whisper.subprocess, "run", fake_run)
     with pytest.raises(TranscriptionError, match="Could not cut the audio"):
         download_audio(VID, tmp_path, until=1800.0)
+
+
+def test_stale_audio_dirs_are_swept_and_fresh_ones_kept(tmp_path):
+    import os
+    old, fresh, other = (tmp_path / n for n in ("ytlearn-audio-old", "ytlearn-audio-new", "unrelated"))
+    for d in (old, fresh, other):
+        d.mkdir()
+        (d / "a.m4a").write_bytes(b"x")
+    now = 1_000_000.0
+    stale = now - whisper.STALE_AUDIO_SECONDS - 1
+    for d in (old, other):
+        os.utime(d, (stale, stale))
+    os.utime(fresh, (now, now))
+    whisper.sweep_stale_audio(tmp_path, now)
+    assert not old.exists() and fresh.exists() and other.exists()
+
+
+def test_run_local_sweeps_before_download(monkeypatch):
+    swept = []
+    monkeypatch.setattr(whisper, "sweep_stale_audio", lambda root, now: swept.append(root))
+    transcribe_whisper(VID, fake_download, lambda p: {"language": "en", "segments": []})
+    assert len(swept) == 1

@@ -27,6 +27,9 @@ BLOCK_TAGS = frozenset({
     "p", "pre", "section", "table", "td", "th", "tr", "ul",
 })
 _FOOTNOTE_RE = re.compile(r"\[\s*(?:\d+|[a-z]|citation needed|note \d+|nb \d+)\s*\]", re.IGNORECASE)
+_META_CHARSET_RE = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([\w.:-]+)""", re.IGNORECASE)
+META_SNIFF_BYTES = 4096
+_NOTE_NUMBERS_RE = re.compile(r"[\d\s,\-–]*")
 _SPACE_RE = re.compile(r"[ \t\r\n\f\v]+")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r" +([.,;:!?])")
 
@@ -40,22 +43,40 @@ class _TextExtractor(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.hidden_depth = 0
+        self.sup: list[str] | None = None  # text inside <sup>, held until </sup>
 
     def handle_starttag(self, tag: str, attrs) -> None:
-        if tag in HIDDEN_TAGS:
+        if tag == "sup":
+            self.sup = []
+        elif tag in HIDDEN_TAGS:
             self.hidden_depth += 1
         elif tag in BLOCK_TAGS:
             self.parts.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in HIDDEN_TAGS:
+        if tag == "sup":
+            self._end_sup()
+        elif tag in HIDDEN_TAGS:
             self.hidden_depth = max(0, self.hidden_depth - 1)
         elif tag in BLOCK_TAGS:
             self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
-        if not self.hidden_depth:
-            self.parts.append(data)
+        if self.hidden_depth:
+            return
+        (self.parts if self.sup is None else self.sup).append(data)
+
+    def _end_sup(self) -> None:
+        """Drop footnote numbers like ``<sup>12</sup>``; keep other superscripts (``1<sup>st</sup>``)."""
+        text = "".join(self.sup or ())
+        self.sup = None
+        if not _NOTE_NUMBERS_RE.fullmatch(text):
+            self.parts.append(text)
+
+    def close(self) -> None:
+        super().close()
+        if self.sup is not None:
+            self._end_sup()
 
 
 def _tidy(text: str) -> str:
@@ -84,6 +105,15 @@ def _read_limited(response) -> bytes:
     return body
 
 
+def _meta_charset(body: bytes, content_type: str) -> str:
+    """The charset an HTML page declares in a ``<meta>`` tag, else utf-8."""
+    if content_type in HTML_TYPES:
+        match = _META_CHARSET_RE.search(body[:META_SNIFF_BYTES])
+        if match:
+            return match.group(1).decode("ascii")
+    return "utf-8"
+
+
 def _encode_url(url: str) -> str:
     """Percent-encode spaces and non-ASCII characters; leave existing escapes alone."""
     return quote(url, safe=URL_SAFE_CHARS)
@@ -94,10 +124,11 @@ def _download(url: str) -> tuple[str, bytes, str]:
     try:
         with urlopen(request, timeout=FETCH_TIMEOUT_SECONDS, context=_ssl_context()) as response:
             content_type = response.headers.get_content_type()
-            charset = response.headers.get_content_charset() or "utf-8"
+            header_charset = response.headers.get_content_charset()
             if content_type not in TEXT_TYPES:
                 raise PageUnavailable(f"unsupported content type {content_type}")
-            return content_type, _read_limited(response), charset
+            body = _read_limited(response)
+            return content_type, body, header_charset or _meta_charset(body, content_type)
     except HTTPError as err:
         raise PageUnavailable(f"HTTP {err.code}") from err
     except URLError as err:

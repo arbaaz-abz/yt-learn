@@ -138,3 +138,29 @@ def test_invalid_url_errors_become_page_unavailable(monkeypatch, error):
     serve(monkeypatch, error=error)
     with pytest.raises(PageUnavailable, match="invalid URL"):
         fetch_page_text("https://a.org/x")
+
+
+@pytest.mark.parametrize("meta", ['<meta charset="windows-1252">',
+                                  '<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">'])
+def test_meta_charset_is_used_when_header_has_none(monkeypatch, meta):
+    body = f"<html><head>{meta}</head><body><p>caf\u00e9 {WORDS}</p></body></html>".encode("cp1252")
+    serve(monkeypatch, body, "text/html")
+    assert "caf\u00e9" in fetch_page_text("https://a.org/x")
+
+
+def test_header_charset_wins_over_meta(monkeypatch):
+    body = f'<meta charset="windows-1252"><p>caf\u00e9 {WORDS}</p>'.encode()
+    serve(monkeypatch, body, "text/html; charset=utf-8")
+    assert "caf\u00e9" in fetch_page_text("https://a.org/x")
+
+
+def test_bare_numeric_superscripts_are_dropped():
+    assert html_to_text("<p>was signed<sup>12</sup> in 1797<sup>3, 4</sup>.</p>") == "was signed in 1797."
+
+
+def test_non_numeric_superscripts_are_kept():
+    assert html_to_text("<p>the 1<sup>st</sup> of May and E = mc<sup>2a</sup></p>") == "the 1st of May and E = mc2a"
+
+
+def test_unclosed_superscript_text_is_kept():
+    assert html_to_text("<p>end note<sup>see below") == "end notesee below"
